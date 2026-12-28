@@ -9,7 +9,7 @@
   const ARCHIVE_STALE_MS = 48 * 60 * 60 * 1000;
   const NEWTON_COORDS = { lat: 42.3293, lon: -71.1924 };
 
-  // Silent offline ZIP/city fallback for offline/sandbox use (not displayed as clutter)
+  // Silent offline ZIP/city fallback for offline/sandbox use
   const OFFLINE_LOOKUP = {
     '02459': { label: 'Newton Centre, MA', lat: 42.3293, lon: -71.1924 },
     '02116': { label: 'Boston, MA',        lat: 42.3601, lon: -71.0589 },
@@ -23,7 +23,8 @@
     '15222': { label: 'Pittsburgh, PA',    lat: 40.4406, lon: -79.9959 }
   };
 
-  let RESTRICTED_DATES = new Set([
+  // Used strictly for heuristic weekend/holiday ops expansion multiplier (no pass shading)
+  const HOLIDAY_DATES = new Set([
     '2026-11-27',
     '2026-12-25',
     '2026-12-28',
@@ -33,15 +34,13 @@
     '2027-01-18',
     '2027-02-15'
   ]);
-  let RESTRICTED_DOW = new Set(['Sat', 'Sun']);
-  let WEEKEND_RESTRICTED_ALL = true;
-  let RESTRICTED_SLUGS = new Set(['stowe', 'okemo', 'mount-snow', 'mount-sunapee', 'hunter']);
+  const WEEKEND_DOW = new Set(['Sat', 'Sun']);
 
   const PRIORITY_MODES = [
     {
       id: 'closer',
       label: 'Closer',
-      desc: 'Prioritizes shorter drives (< 2 hrs) · Drive 50% · Terrain 20% · Snow 15% · Wind 15%',
+      desc: 'Drive 50% · Terrain 20% · Snow 15% · Wind 15%',
       weights: { terrain: 0.20, snow: 0.15, wind: 0.15, drive: 0.50 }
     },
     {
@@ -53,23 +52,24 @@
     {
       id: 'chase',
       label: 'Chase Snow',
-      desc: 'Favors fresh snow, relaxes drive penalty · Snow 48% · Terrain 22% · Wind 18% · Drive 12%',
+      desc: 'Snow 48% · Terrain 22% · Wind 18% · Drive 12%',
       weights: { terrain: 0.22, snow: 0.48, wind: 0.18, drive: 0.12 }
     }
   ];
 
   const PREVIEW_MODES = [
-    { id: 'auto',  label: 'Live Data' },
-    { id: 'pre',   label: 'Pre-Season (Nov)' },
-    { id: 'off',   label: 'Off-Season (>48h)' },
-    { id: 'stale', label: 'Stale Resort Test' }
+    { id: 'auto',  label: 'Live data' },
+    { id: 'pre',   label: 'Pre-season (Nov)' },
+    { id: 'off',   label: 'Off-season (>48h)' },
+    { id: 'stale', label: 'Stale resort test' }
   ];
 
   /* =========================================================================
      2. APPLICATION STATE & SINGLE LOCALSTORAGE KEY (skiweek_prefs)
      ========================================================================= */
   const DEFAULT_PREFS = {
-    theme: 'dark',
+    theme: 'light',
+    themeUserSet: false,
     originLabel: 'Newton Centre, MA',
     originLat: 42.3293,
     originLon: -71.1924,
@@ -77,7 +77,6 @@
     maxDriveHrs: 2.5,
     priority: 'balanced',
     viewMode: 'list',
-    passShading: 'midweek',
     driveCache: {}
   };
 
@@ -110,7 +109,10 @@
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return;
-      if (parsed.theme === 'light' || parsed.theme === 'dark') state.theme = parsed.theme;
+      if (parsed.themeUserSet && (parsed.theme === 'light' || parsed.theme === 'dark')) {
+        state.theme = parsed.theme;
+        state.themeUserSet = true;
+      }
       if (typeof parsed.originLabel === 'string' && parsed.originLabel.trim()) state.originLabel = parsed.originLabel;
       if (typeof parsed.originLat === 'number' && !isNaN(parsed.originLat)) state.originLat = parsed.originLat;
       if (typeof parsed.originLon === 'number' && !isNaN(parsed.originLon)) state.originLon = parsed.originLon;
@@ -120,7 +122,6 @@
       }
       if (['closer', 'balanced', 'chase'].includes(parsed.priority)) state.priority = parsed.priority;
       if (['list', 'matrix'].includes(parsed.viewMode)) state.viewMode = parsed.viewMode;
-      if (['midweek', 'none'].includes(parsed.passShading)) state.passShading = parsed.passShading;
       if (parsed.driveCache && typeof parsed.driveCache === 'object') state.driveCache = parsed.driveCache;
     } catch (e) {
       // Ignore storage errors in restricted environments
@@ -137,6 +138,7 @@
       }
       const payload = {
         theme: state.theme,
+        themeUserSet: state.themeUserSet,
         originLabel: state.originLabel,
         originLat: state.originLat,
         originLon: state.originLon,
@@ -144,7 +146,6 @@
         maxDriveHrs: state.maxDriveHrs,
         priority: state.priority,
         viewMode: state.viewMode,
-        passShading: state.passShading,
         driveCache: state.driveCache
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -406,20 +407,6 @@
     return (twC * 9) / 5 + 32;
   }
 
-  function isPeakRestricted(resortSlug, dayIdx) {
-    const d = DAYS[dayIdx];
-    if (!d) return false;
-    if (RESTRICTED_DOW.has(d.dow)) {
-      return WEEKEND_RESTRICTED_ALL || RESTRICTED_SLUGS.has(resortSlug);
-    }
-    return RESTRICTED_SLUGS.has(resortSlug) && RESTRICTED_DATES.has(d.iso);
-  }
-
-  function isPeakDayAny(dayIdx) {
-    const d = DAYS[dayIdx];
-    return Boolean(d && (RESTRICTED_DATES.has(d.iso) || RESTRICTED_DOW.has(d.dow)));
-  }
-
   function getEffectiveSeasonMode() {
     if (state.previewMode === 'pre') return 'pre';
     if (state.previewMode === 'off') return 'off';
@@ -441,7 +428,6 @@
     const popWidth = Math.min(276, window.innerWidth - margin * 2);
     pop.style.width = popWidth + 'px';
 
-    // Measure height after ensuring display:block
     const popHeight = pop.offsetHeight || 150;
 
     let left = rect.right - popWidth;
@@ -487,14 +473,6 @@
   function hydrateFromConditions(doc) {
     if (!doc || !Array.isArray(doc.resorts) || !doc.resorts.length) {
       throw new Error('Invalid conditions.json structure');
-    }
-
-    const pr = doc.pass_restrictions && doc.pass_restrictions.epic_northeast_midweek_2026_27;
-    if (pr) {
-      if (Array.isArray(pr.restricted_dates)) RESTRICTED_DATES = new Set(pr.restricted_dates);
-      if (Array.isArray(pr.restricted_weekdays)) RESTRICTED_DOW = new Set(pr.restricted_weekdays);
-      if (typeof pr.weekend_restricted_all === 'boolean') WEEKEND_RESTRICTED_ALL = pr.weekend_restricted_all;
-      if (Array.isArray(pr.resorts)) RESTRICTED_SLUGS = new Set(pr.resorts);
     }
 
     const rawDays = Array.isArray(doc.days) && doc.days.length >= 7
@@ -565,7 +543,6 @@
       updateWeatherPill(false);
       render();
       ensureOsrmDriveTimes();
-      // Auto-detect browser location on first visit if user hasn't set a manual origin
       if (state.originSource === 'default') {
         requestBrowserLocation(true);
       }
@@ -603,7 +580,7 @@
         projectedLifts: 0,
         cumSnow: Math.round(cumSnow * 10) / 10,
         cumSmHrs,
-        opsFactor: 'Pre-Season Watch',
+        opsFactor: 'Pre-season watch',
         confidence: 'Medium'
       };
     }
@@ -638,7 +615,7 @@
         projectedLifts: baseLiveLifts,
         cumSnow: resort.days[0] ? resort.days[0].snow : 0,
         cumSmHrs: resort.days[0] ? resort.days[0].smHrs : 0,
-        opsFactor: 'Live Ops',
+        opsFactor: 'Live ops',
         confidence: 'High'
       };
     }
@@ -652,7 +629,7 @@
     cumSnow = Math.round(cumSnow * 10) / 10;
 
     const dObj = DAYS[dayIdx];
-    const isWkndOrHoliday = Boolean(dObj && (RESTRICTED_DATES.has(dObj.iso) || RESTRICTED_DOW.has(dObj.dow)));
+    const isWkndOrHoliday = Boolean(dObj && (HOLIDAY_DATES.has(dObj.iso) || WEEKEND_DOW.has(dObj.dow)));
     const opsMult = isWkndOrHoliday ? 1.12 : 1.0;
 
     if (baseLiveTrails === 0 && cumSmHrs < 16 && cumSnow < 2) {
@@ -699,7 +676,7 @@
       projectedLifts,
       cumSnow,
       cumSmHrs,
-      opsFactor: isWkndOrHoliday ? 'Holiday/Wknd (+12%)' : 'Midweek (1.0×)',
+      opsFactor: isWkndOrHoliday ? 'Holiday/wknd (+12%)' : 'Midweek (1.0×)',
       confidence
     };
   }
@@ -714,7 +691,6 @@
     const prev = dayIdx > 0 ? resort.days[dayIdx - 1] : null;
     const isStale = resort.stale || (state.previewMode === 'stale' && resort.slug === 'wildcat');
     const staleReason = resort.staleReason || (isStale ? 'Simulated timeout / Akamai block; retaining prior live terrain counts.' : null);
-    const peakRestricted = state.passShading === 'midweek' && isPeakRestricted(resort.slug, dayIdx);
 
     if (proj.isPreSeason) {
       const smScore = Math.min(100, Math.round((proj.cumSmHrs / 130) * 75 + (proj.cumSnow / 18) * 25));
@@ -729,15 +705,15 @@
           wind: 80,
           drive: Math.max(15, Math.round(125 - driveMin * 0.4))
         },
-        badges: [{ cls: 'b-snow', text: proj.cumSmHrs + 'h Snowmaking' }],
-        isStale, staleReason, peakRestricted
+        badges: [{ cls: 'b-snow', text: proj.cumSmHrs + 'h snowmaking' }],
+        isStale, staleReason
       };
     }
 
     if (proj.isClosed) {
       const closedBadges = [];
       if (isStale) closedBadges.push({ cls: 'b-stale', text: 'STALE' });
-      closedBadges.push({ cls: 'b-peak', text: 'Closed' });
+      closedBadges.push({ cls: 'b-closed', text: 'Closed' });
       return {
         resort, dayIdx, proj, driveMin, driveSource: driveInfo.source,
         snow: d.snow, rain: d.rain, sumHi: d.sumHi, sumLo: d.sumLo,
@@ -745,7 +721,7 @@
         score: 0,
         sub: { terrain: 0, snow: 0, wind: 0, drive: 0 },
         badges: closedBadges,
-        isStale, staleReason, peakRestricted
+        isStale, staleReason
       };
     }
 
@@ -793,10 +769,6 @@
     if (d.snow >= 3.0 || badgeNames.has('Fresh Snow')) badges.push({ cls: 'b-snow', text: 'Fresh Snow' });
     if (isMix) badges.push({ cls: 'b-rain', text: 'Rain/Mix' });
     else if (isRefreeze) badges.push({ cls: 'b-refreeze', text: 'Refreeze' });
-    if (peakRestricted) {
-      const dObj = DAYS[dayIdx];
-      badges.push({ cls: 'b-peak', text: dObj && RESTRICTED_DOW.has(dObj.dow) ? 'Wknd' : 'Peak' });
-    }
 
     return {
       resort, dayIdx, proj, driveMin, driveSource: driveInfo.source,
@@ -805,7 +777,7 @@
       score,
       sub: { terrain: terrainScore, snow: snowScore, wind: windScore, drive: driveScore },
       badges: badges.slice(0, 4),
-      isStale, staleReason, peakRestricted
+      isStale, staleReason
     };
   }
 
@@ -820,7 +792,7 @@
     if (!dot || !txt || !icon || !pill) return;
 
     if (loading) {
-      dot.className = 'dot dot-cyan';
+      dot.className = 'dot dot-loading';
       txt.textContent = 'Refreshing…';
       icon.classList.add('spin');
       return;
@@ -829,14 +801,14 @@
 
     if (state.loadError) {
       dot.className = 'dot dot-amber';
-      txt.textContent = 'Data Error';
+      txt.textContent = 'Data error';
       pill.title = state.loadError;
       return;
     }
 
     if (DATA_META.weatherSource === 'live_client') {
       dot.className = 'dot dot-emerald';
-      txt.textContent = 'Live · ' + (DATA_META.weatherRefreshedAt || 'Now');
+      txt.textContent = 'Live · ' + (DATA_META.weatherRefreshedAt || 'now');
       pill.title = 'Live Open-Meteo summit forecast refreshed in browser at ' + DATA_META.weatherRefreshedAt;
     } else if (getEffectiveSeasonMode() === 'off') {
       dot.className = 'dot dot-amber';
@@ -844,7 +816,7 @@
       pill.title = 'Conditions snapshot is over 48 hours old (Archive Mode)';
     } else {
       dot.className = 'dot dot-emerald';
-      txt.textContent = 'Updated · ' + fmtTimestampShort(DATA_META.generatedAt);
+      txt.textContent = 'Updated ' + fmtTimestampShort(DATA_META.generatedAt);
       pill.title = 'Loaded from ./data/conditions.json generated at ' + DATA_META.generatedAt;
     }
   }
@@ -1022,7 +994,7 @@
     if (rangeLbl) {
       rangeLbl.textContent =
         DAYS[0].monthDay + ' – ' + DAYS[DAYS.length - 1].monthDay +
-        ' · ' + inRangeResorts.length + ' of ' + RESORTS.length + ' resorts within ' + fmtMins(maxMin);
+        ' · ' + inRangeResorts.length + ' of ' + RESORTS.length + ' mountains within ' + fmtMins(maxMin);
     }
 
     const bestDayIdx = bestWeek ? bestWeek.dayIdx : -1;
@@ -1041,17 +1013,12 @@
         wxHTML = '<span class="wdot wdot-rain"></span><span class="day-wx-rain">Rain/Mix</span>';
       }
 
-      const peakDot = (state.passShading === 'midweek' && isPeakDayAny(d.idx))
-        ? '<span class="peak-corner" title="Epic NE Midweek Restricted Date"></span>'
-        : '';
-
       const kickerLabel = d.idx === 0 ? 'Today' : d.dow;
       const bestBadge = d.idx === bestDayIdx ? '<span class="day-best-tag">Best</span>' : '';
 
       return (
         '<button type="button" class="day-pill' + active + '" data-day="' + d.idx + '">' +
-          peakDot +
-          '<span class="day-pill-kicker">' + escapeHtml(kickerLabel) + bestBadge + '</span>' +
+          '<span class="day-pill-kicker"><span>' + escapeHtml(kickerLabel) + '</span>' + bestBadge + '</span>' +
           '<span class="day-pill-date tabular">' + escapeHtml(d.monthDay) + '</span>' +
           '<span class="day-pill-wx tabular">' + wxHTML + '</span>' +
         '</button>'
@@ -1072,13 +1039,12 @@
       .sort((a, b) => b.score - a.score);
     const bestToday = todayList[0] || null;
     const bestWeek = allCandidates[0] || null;
-    const bestUnrestricted = (bestWeek && bestWeek.peakRestricted)
-      ? allCandidates.find((c) => !c.peakRestricted)
-      : null;
+
+    const dayHeading = state.dayIdx === 0 ? 'Best today (' + DAYS[0].monthDay + ')' : 'Best on ' + DAYS[state.dayIdx].full;
 
     const c1HTML = bestToday
       ? '<article class="hero-card" data-hero-jump="' + escapeHtml(bestToday.resort.slug) + '" data-hero-day="' + state.dayIdx + '">' +
-          '<div class="hero-kicker"><strong>Best On ' + escapeHtml(DAYS[state.dayIdx].full) + '</strong><span>Within ' + fmtMins(maxMin) + '</span></div>' +
+          '<div class="hero-kicker"><span>' + escapeHtml(dayHeading) + '</span><span>Within ' + fmtMins(maxMin) + '</span></div>' +
           '<div class="hero-main">' +
             '<div>' +
               '<div class="hero-name">' + escapeHtml(bestToday.resort.name) + ' <span class="res-state">' + escapeHtml(bestToday.resort.state) + '</span></div>' +
@@ -1091,23 +1057,20 @@
             '<div class="hero-score tabular ' + scoreClass(bestToday.score, false) + '">' + bestToday.score + '</div>' +
           '</div>' +
         '</article>'
-      : '<article class="hero-card"><div class="hero-kicker"><strong>Best On ' + escapeHtml(DAYS[state.dayIdx].full) + '</strong></div><div class="hero-meta">No open resorts within ' + fmtMins(maxMin) + '. Increase Max Drive Time below.</div></article>';
+      : '<article class="hero-card"><div class="hero-kicker"><span>' + escapeHtml(dayHeading) + '</span><span>Within ' + fmtMins(maxMin) + '</span></div><div class="hero-meta">No open resorts within ' + fmtMins(maxMin) + '. Slide Max drive higher above.</div></article>';
 
     const c2HTML = bestWeek
-      ? '<article class="hero-card" data-hero-jump="' + escapeHtml(bestWeek.resort.slug) + '" data-hero-day="' + bestWeek.dayIdx + '">' +
-          '<div class="hero-kicker"><strong>Best Window This Week</strong><span>' + escapeHtml(DAYS[bestWeek.dayIdx].full) + '</span></div>' +
+      ? '<article class="hero-card hero-week" data-hero-jump="' + escapeHtml(bestWeek.resort.slug) + '" data-hero-day="' + bestWeek.dayIdx + '">' +
+          '<div class="hero-kicker"><span>Best window this week</span><span>' + escapeHtml(DAYS[bestWeek.dayIdx].full) + ' · Within ' + fmtMins(maxMin) + '</span></div>' +
           '<div class="hero-main">' +
             '<div>' +
-              '<div class="hero-name">' + escapeHtml(bestWeek.resort.name) + ' <span style="font-weight:600; color:var(--text-secondary); font-size:0.84rem;">on ' + escapeHtml(DAYS[bestWeek.dayIdx].dow + ' ' + DAYS[bestWeek.dayIdx].shortDate) + '</span></div>' +
+              '<div class="hero-name">' + escapeHtml(bestWeek.resort.name) + ' <span class="res-state">' + escapeHtml(bestWeek.resort.state) + '</span> <span style="font-weight:600; color:var(--text-secondary); font-size:0.84rem;">on ' + escapeHtml(DAYS[bestWeek.dayIdx].dow + ' ' + DAYS[bestWeek.dayIdx].shortDate) + '</span></div>' +
               '<div class="hero-meta tabular">' + fmtMins(bestWeek.driveMin) + ' · ' + bestWeek.snow + '&quot; snow · ' + bestWeek.gusts + ' mph gusts</div>' +
             '</div>' +
             '<div class="hero-score tabular ' + scoreClass(bestWeek.score, false) + '">' + bestWeek.score + '</div>' +
           '</div>' +
-          (bestUnrestricted
-            ? '<div class="hero-alt"><span>Best unrestricted midweek:</span><button type="button" class="hero-alt-btn" data-hero-jump="' + escapeHtml(bestUnrestricted.resort.slug) + '" data-hero-day="' + bestUnrestricted.dayIdx + '">' + escapeHtml(bestUnrestricted.resort.name) + ' · ' + escapeHtml(DAYS[bestUnrestricted.dayIdx].dow + ' ' + DAYS[bestUnrestricted.dayIdx].shortDate) + ' (' + bestUnrestricted.score + ') &rarr;</button></div>'
-            : '') +
         '</article>'
-      : '<article class="hero-card"><div class="hero-kicker"><strong>Best Window This Week</strong></div><div class="hero-meta">Increase Max Drive Time to scan the 7-day window.</div></article>';
+      : '<article class="hero-card hero-week"><div class="hero-kicker"><span>Best window this week</span><span>Within ' + fmtMins(maxMin) + '</span></div><div class="hero-meta">Slide Max drive higher above to include more mountains.</div></article>';
 
     host.innerHTML = c1HTML + c2HTML;
   }
@@ -1133,13 +1096,6 @@
       vSeg.innerHTML =
         '<button type="button" class="seg-btn' + (state.viewMode === 'list' ? ' active' : '') + '" data-view="list">Ranked List</button>' +
         '<button type="button" class="seg-btn' + (state.viewMode === 'matrix' ? ' active' : '') + '" data-view="matrix">7-Day Matrix</button>';
-    }
-
-    const passSeg = document.getElementById('pass-seg');
-    if (passSeg) {
-      passSeg.innerHTML =
-        '<button type="button" class="seg-btn' + (state.passShading === 'midweek' ? ' active' : '') + '" data-pass="midweek">NE Midweek</button>' +
-        '<button type="button" class="seg-btn' + (state.passShading === 'none' ? ' active' : '') + '" data-pass="none">None</button>';
     }
 
     const legend = document.getElementById('inline-legend');
@@ -1218,15 +1174,15 @@
 
       svgParts += '<g class="spark-hit" data-spark-day="' + i + '">';
       svgParts += '<title>' + escapeHtml(DAYS[i].full) + ': ' + d.snow + '" snow, ' + d.rain + '" rain</title>';
-      svgParts += '<rect class="spark-bg" x="' + (x + 1) + '" y="0" width="' + (colW - 2) + '" height="36" rx="5" fill="' + (isAct ? 'var(--accent-soft)' : 'transparent') + '" stroke="' + (isAct ? 'var(--accent)' : 'none') + '" stroke-width="1"/>';
+      svgParts += '<rect class="spark-bg" x="' + (x + 1) + '" y="0" width="' + (colW - 2) + '" height="36" rx="3" fill="' + (isAct ? 'var(--accent-soft)' : 'transparent') + '" stroke="' + (isAct ? 'var(--accent)' : 'none') + '" stroke-width="1"/>';
 
       if (sH > 0) {
-        svgParts += '<rect x="' + (x + 8) + '" y="' + (24 - sH) + '" width="10" height="' + sH + '" rx="2" fill="var(--accent)"/>';
+        svgParts += '<rect x="' + (x + 8) + '" y="' + (24 - sH) + '" width="10" height="' + sH + '" rx="1.5" fill="var(--accent)"/>';
       } else {
         svgParts += '<rect x="' + (x + 8) + '" y="22" width="10" height="2" rx="1" fill="var(--border-strong)"/>';
       }
       if (rH > 0) {
-        svgParts += '<rect x="' + (x + 19) + '" y="' + (24 - rH) + '" width="5" height="' + rH + '" rx="1.5" fill="var(--coral)"/>';
+        svgParts += '<rect x="' + (x + 19) + '" y="' + (24 - rH) + '" width="5" height="' + rH + '" rx="1" fill="var(--brick)"/>';
       }
       svgParts += '<text x="' + (x + colW / 2) + '" y="33" text-anchor="middle" font-size="8.5" font-weight="' + (isAct ? '800' : '600') + '" fill="' + (isAct ? 'var(--accent)' : 'var(--text-muted)') + '">' + escapeHtml(DAYS[i].dow.charAt(0)) + '</text>';
       svgParts += '</g>';
@@ -1256,15 +1212,15 @@
       const sH = d.snow > 0 ? Math.max(4, Math.round((d.snow / maxSnow) * 34)) : 0;
       const smH = d.smHrs > 0 ? Math.max(3, Math.round((d.smHrs / 24) * 34)) : 0;
 
-      parts += '<rect x="' + (x + 2) + '" y="2" width="' + (colW - 4) + '" height="70" rx="5" fill="' + (act ? 'var(--accent-soft)' : 'transparent') + '"/>';
+      parts += '<rect x="' + (x + 2) + '" y="2" width="' + (colW - 4) + '" height="70" rx="3" fill="' + (act ? 'var(--accent-soft)' : 'transparent') + '"/>';
       if (smH > 0) {
-        parts += '<rect x="' + (x + 23) + '" y="' + (52 - smH) + '" width="8" height="' + smH + '" rx="2" fill="var(--indigo)" opacity="0.75"/>';
+        parts += '<rect x="' + (x + 23) + '" y="' + (52 - smH) + '" width="8" height="' + smH + '" rx="1.5" fill="var(--slate-blue)" opacity="0.72"/>';
       }
       if (sH > 0) {
-        parts += '<rect x="' + (x + 11) + '" y="' + (52 - sH) + '" width="10" height="' + sH + '" rx="2" fill="var(--accent)"/>';
+        parts += '<rect x="' + (x + 11) + '" y="' + (52 - sH) + '" width="10" height="' + sH + '" rx="1.5" fill="var(--accent)"/>';
       }
       if (d.rain >= 0.05) {
-        parts += '<circle cx="' + (x + 16) + '" cy="10" r="3" fill="var(--coral)"/>';
+        parts += '<circle cx="' + (x + 16) + '" cy="10" r="3" fill="var(--brick)"/>';
       }
       parts += '<text x="' + (x + colW / 2) + '" y="65" text-anchor="middle" font-size="9" font-weight="' + (act ? '800' : '600') + '" fill="' + (act ? 'var(--accent)' : 'var(--text-muted)') + '">' + escapeHtml(DAYS[i].dow) + '</text>';
     }
@@ -1279,7 +1235,7 @@
   function buildBriefingHTML(ev, forceOpen) {
     const { resort, proj, gusts, sumHi, sumLo, baseHi, baseLo, score, sub, isStale, staleReason } = ev;
     const windPct = Math.min(100, Math.round((gusts / 60) * 100));
-    const windColor = gusts >= 40 ? 'var(--coral)' : (gusts >= 32 ? 'var(--amber)' : 'var(--emerald)');
+    const windColor = gusts >= 40 ? 'var(--brick)' : (gusts >= 32 ? 'var(--ochre)' : 'var(--pine)');
     const mode = PRIORITY_MODES.find((m) => m.id === state.priority) || PRIORITY_MODES[1];
     const w = mode.weights;
     const confCls = proj.confidence === 'High' ? 'conf-high' : (proj.confidence === 'Low' ? 'conf-low' : 'conf-med');
@@ -1289,7 +1245,7 @@
       const rawStatus = typeof liftObj === 'string' ? 'open' : (liftObj.status || 'open');
       const isHold = !proj.isClosed && (rawStatus === 'hold' || (idx === 0 && gusts >= 40));
       const isClosedLift = proj.isClosed || rawStatus === 'closed';
-      const dotCls = isClosedLift ? 'var(--text-muted)' : (isHold ? 'var(--coral)' : 'var(--emerald)');
+      const dotCls = isClosedLift ? 'var(--text-muted)' : (isHold ? 'var(--brick)' : 'var(--pine)');
       const statusTxt = isClosedLift ? 'Closed' : (isHold ? 'Wind Hold Risk' : 'Open');
       return '<span class="lift-chip"><span class="dot" style="background:' + dotCls + ';"></span>' + escapeHtml(name) + ' <span style="color:var(--text-muted);">(' + statusTxt + ')</span></span>';
     }).join('');
@@ -1301,8 +1257,8 @@
       : null;
 
     const sourceLabel = resort.terrainSource === 'vail'
-      ? 'Vail Live'
-      : (resort.terrainSource === 'onthesnow' ? 'OnTheSnow Live' : 'Cached / Unavailable');
+      ? 'Vail live'
+      : (resort.terrainSource === 'onthesnow' ? 'OnTheSnow live' : 'Cached / unavailable');
 
     return (
       '<div class="drawer' + (forceOpen ? ' force-open' : '') + '">' +
@@ -1311,36 +1267,36 @@
           : '') +
         '<div class="drawer-grid">' +
           '<div class="brief-card">' +
-            '<div class="brief-head"><span>Morning Briefing · ' + escapeHtml(DAYS[ev.dayIdx].full) + '</span><span>' + escapeHtml(sourceLabel) + '</span></div>' +
+            '<div class="brief-head"><span>Morning briefing · ' + escapeHtml(DAYS[ev.dayIdx].full) + '</span><span>' + escapeHtml(sourceLabel) + '</span></div>' +
             '<div class="stat-row tabular">' +
-              '<div class="stat-box"><span class="stat-k">Summit (' + resort.summitElevM + 'm)</span><span class="stat-v">' + sumHi + '° / ' + sumLo + '°F</span></div>' +
-              '<div class="stat-box"><span class="stat-k">Base Area</span><span class="stat-v">' + baseHi + '° / ' + baseLo + '°F</span></div>' +
+              '<div class="stat-box"><span class="stat-k">Summit (' + resort.summitElevM + ' m)</span><span class="stat-v">' + sumHi + '° / ' + sumLo + '°F</span></div>' +
+              '<div class="stat-box"><span class="stat-k">Base area</span><span class="stat-v">' + baseHi + '° / ' + baseLo + '°F</span></div>' +
             '</div>' +
             '<div class="wind-meter-wrap">' +
-              '<div class="wind-meter-top tabular"><span>Summit Wind Gusts</span><span style="color:' + windColor + ';">' + gusts + ' mph</span></div>' +
-              '<div class="wind-track"><div class="wind-fill" style="width:' + windPct + '%; background:' + windColor + ';"></div><div class="wind-marker" title="38 mph Wind Hold Threshold"></div></div>' +
-              '<div class="wind-marker-lbl">38 mph Wind Hold Risk</div>' +
+              '<div class="wind-meter-top tabular"><span>Summit wind gusts</span><span style="color:' + windColor + ';">' + gusts + ' mph</span></div>' +
+              '<div class="wind-track"><div class="wind-fill" style="width:' + windPct + '%; background:' + windColor + ';"></div><div class="wind-marker" title="38 mph wind hold threshold"></div></div>' +
+              '<div class="wind-marker-lbl">38 mph wind hold risk</div>' +
             '</div>' +
             '<div>' +
-              '<div class="brief-head" style="margin-bottom:4px;"><span>7-Day Snow (Cyan) · Snowmaking Hrs (Indigo) · Rain (Dot)</span></div>' +
+              '<div class="brief-head" style="margin-bottom:4px;"><span>7-day snow (blue) · snowmaking hrs (slate) · rain (dot)</span></div>' +
               buildDrawerSVG(resort) +
             '</div>' +
             '<div>' +
-              '<div class="brief-head" style="margin-bottom:6px;"><span>Key Lifts</span></div>' +
+              '<div class="brief-head" style="margin-bottom:6px;"><span>Key lifts</span></div>' +
               '<div class="lifts-list">' + liftsHTML + '</div>' +
             '</div>' +
             '<div class="drawer-footer-row">' +
               '<span class="tabular" style="color:var(--text-muted);">Vertical: ' + resort.vert.toLocaleString() + ' ft' + (depthText ? ' · ' + depthText : '') + '</span>' +
               '<span class="drawer-links">' +
-                '<a href="' + escapeHtml(resort.terrainUrl) + '" target="_blank" rel="noopener noreferrer" style="font-weight:700;">Official Report</a>' +
-                '<a href="' + escapeHtml(resort.webcamUrl) + '" target="_blank" rel="noopener noreferrer" style="font-weight:700;">Live Webcams &rarr;</a>' +
+                '<a href="' + escapeHtml(resort.terrainUrl) + '" target="_blank" rel="noopener noreferrer" style="font-weight:700;">Official report</a>' +
+                '<a href="' + escapeHtml(resort.webcamUrl) + '" target="_blank" rel="noopener noreferrer" style="font-weight:700;">Live webcams &rarr;</a>' +
               '</span>' +
             '</div>' +
           '</div>' +
 
           '<div style="display:flex; flex-direction:column; gap:12px;">' +
             '<div class="brief-card">' +
-              '<div class="brief-head"><span>Score Breakdown (' + mode.label + ')</span><span class="tabular">' + (proj.isClosed && !proj.isPreSeason ? 'Closed' : score + ' / 100') + '</span></div>' +
+              '<div class="brief-head"><span>Score breakdown (' + mode.label + ')</span><span class="tabular">' + (proj.isClosed && !proj.isPreSeason ? 'Closed' : score + ' / 100') + '</span></div>' +
               '<div class="sbars tabular">' +
                 '<div class="sbar-row"><span>Terrain (' + Math.round(w.terrain * 100) + '%)</span><div class="sbar-track"><div class="sbar-fill" style="width:' + sub.terrain + '%"></div></div><span>' + sub.terrain + '</span></div>' +
                 '<div class="sbar-row"><span>Snow (' + Math.round(w.snow * 100) + '%)</span><div class="sbar-track"><div class="sbar-fill" style="width:' + sub.snow + '%"></div></div><span>' + sub.snow + '</span></div>' +
@@ -1350,14 +1306,14 @@
             '</div>' +
 
             '<div class="brief-card" style="flex:1;">' +
-              '<div class="brief-head"><span>Terrain Expansion Heuristic</span><span class="conf-pill ' + confCls + '">' + proj.confidence + ' Conf</span></div>' +
+              '<div class="brief-head"><span>Terrain expansion estimate</span><span class="conf-pill ' + confCls + '">' + proj.confidence + ' conf</span></div>' +
               '<div class="stat-row tabular">' +
-                '<div class="stat-box"><span class="stat-k">Live Baseline</span><span class="stat-v">' + proj.liveTrails + ' / ' + resort.totalTrails + ' trails</span></div>' +
-                '<div class="stat-box"><span class="stat-k">Cum. Natural Snow</span><span class="stat-v">' + proj.cumSnow + '&quot;</span></div>' +
-                '<div class="stat-box"><span class="stat-k">Wet-Bulb &lt;27.5°F</span><span class="stat-v">' + proj.cumSmHrs + ' hrs</span></div>' +
-                '<div class="stat-box"><span class="stat-k">Ops Factor</span><span class="stat-v">' + escapeHtml(proj.opsFactor) + '</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Live baseline</span><span class="stat-v">' + proj.liveTrails + ' / ' + resort.totalTrails + ' trails</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Cum. natural snow</span><span class="stat-v">' + proj.cumSnow + '&quot;</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Wet-bulb &lt;27.5°F</span><span class="stat-v">' + proj.cumSmHrs + ' hrs</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Ops factor</span><span class="stat-v">' + escapeHtml(proj.opsFactor) + '</span></div>' +
               '</div>' +
-              '<p style="margin:0; font-size:0.72rem; color:var(--text-secondary);">Day 0 shows live reported counts. Future trail &amp; lift counts are weather-based projections layered on top of today&rsquo;s live baseline.</p>' +
+              '<p style="margin:0; font-size:0.73rem; color:var(--text-secondary);">Day 0 shows live reported counts. Future trail &amp; lift counts are weather-based projections layered on top of today&rsquo;s live baseline.</p>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -1366,7 +1322,7 @@
   }
 
   function buildResortRowHTML(ev, rankNum) {
-    const { resort, proj, driveMin, driveSource, score, badges, peakRestricted } = ev;
+    const { resort, proj, driveMin, driveSource, score, badges } = ev;
     const expanded = state.expandedSlug === resort.slug;
     const badgesHTML = badges.map((b) => '<span class="badge ' + b.cls + '">' + escapeHtml(b.text) + '</span>').join('');
     const driveTitle = driveSource === 'osrm'
@@ -1376,7 +1332,6 @@
     return (
       '<article class="resort-item' +
         (expanded ? ' expanded' : '') +
-        (peakRestricted ? ' is-peak' : '') +
         (proj.isClosed && !proj.isPreSeason ? ' is-closed' : '') +
         '" data-slug="' + escapeHtml(resort.slug) + '">' +
         '<div class="resort-row grid-cols" data-toggle-row="' + escapeHtml(resort.slug) + '">' +
@@ -1398,7 +1353,7 @@
           buildTerrainHTML(ev) +
           buildSparklineSVG(resort, ev) +
           '<div class="chev-cell" aria-hidden="true">' +
-            '<svg class="chev-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>' +
+            '<svg class="chev-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>' +
           '</div>' +
         '</div>' +
         buildBriefingHTML(ev, false) +
@@ -1413,13 +1368,12 @@
       const ev = evaluateResortDay(r, d.idx);
       const isClosed = ev.proj.isClosed && !ev.proj.isPreSeason;
       const isSel = state.expandedSlug === r.slug && state.dayIdx === d.idx;
-      const windIcon = ev.gusts >= 38 ? ' <span title="Wind Risk (' + ev.gusts + ' mph)" style="color:var(--amber);">~</span>' : '';
+      const windIcon = ev.gusts >= 38 ? ' <span title="Wind Risk (' + ev.gusts + ' mph)" style="color:var(--ochre);">~</span>' : '';
       return (
         '<td>' +
           '<button type="button" class="matrix-cell-btn ' +
             matrixCellClass(ev.score, isClosed) +
             (isSel ? ' selected' : '') +
-            (ev.peakRestricted ? ' peak-cell' : '') +
             '" data-matrix-slug="' + escapeHtml(r.slug) + '" data-matrix-day="' + d.idx + '">' +
             '<span class="mc-score tabular">' + (isClosed ? 'Closed' : ev.score) + '</span>' +
             '<span class="mc-sub tabular">' + ev.snow + '&quot;' + windIcon + '</span>' +
@@ -1477,16 +1431,16 @@
 
       const rowsHTML = inside.length > 0
         ? inside.map((ev, i) => buildResortRowHTML(ev, i + 1)).join('')
-        : '<div class="empty-state">No resorts within ' + fmtMins(maxMin) + ' of ' + escapeHtml(state.originLabel) + '. Increase the Max Drive Time slider above.</div>';
+        : '<div class="empty-state">No resorts within ' + fmtMins(maxMin) + ' of ' + escapeHtml(state.originLabel) + '. Increase the Max drive slider above.</div>';
 
       host.innerHTML =
         '<div class="board">' +
           '<div class="board-head grid-cols">' +
             '<div style="text-align:center;">Rank</div>' +
-            '<div>Resort &amp; Conditions</div>' +
+            '<div>Resort &amp; conditions</div>' +
             '<div>Drive</div>' +
-            '<div>Trails &amp; Lifts</div>' +
-            '<div>7-Day Snow / Rain</div>' +
+            '<div>Trails &amp; lifts</div>' +
+            '<div>7-day snow / rain</div>' +
             '<div></div>' +
           '</div>' +
           rowsHTML +
@@ -1498,7 +1452,7 @@
         } else {
           outSec.style.display = 'block';
           outLbl.textContent =
-            'Outside Drive Limit (' + outside.length + ' resort' + (outside.length === 1 ? '' : 's') + ' > ' + fmtMins(maxMin) + ')';
+            'Outside drive limit (' + outside.length + ' resort' + (outside.length === 1 ? '' : 's') + ' > ' + fmtMins(maxMin) + ')';
           outList.innerHTML = outside.map((ev, i) => buildResortRowHTML(ev, inside.length + i + 1)).join('');
           outList.classList.toggle('hidden', !state.outsideOpen);
           outChev.style.transform = state.outsideOpen ? 'rotate(180deg)' : 'rotate(0deg)';
@@ -1522,7 +1476,7 @@
     let bodyRows = inMatrix.map((r) => buildMatrixRowHTML(r, maxMin)).join('');
     if (outMatrix.length > 0) {
       bodyRows +=
-        '<tr class="matrix-divider-row"><td colspan="' + (DAYS.length + 1) + '">Outside Drive Limit (&gt; ' + fmtMins(maxMin) + ' · ' + outMatrix.length + ' resorts)</td></tr>' +
+        '<tr class="matrix-divider-row"><td colspan="' + (DAYS.length + 1) + '">Outside drive limit (&gt; ' + fmtMins(maxMin) + ' · ' + outMatrix.length + ' resorts)</td></tr>' +
         outMatrix.map((r) => buildMatrixRowHTML(r, maxMin)).join('');
     }
 
@@ -1535,7 +1489,7 @@
           '<div class="matrix-briefing-host">' +
             '<div class="matrix-briefing-bar">' +
               '<span>' + escapeHtml(rObj.name) + ' · ' + escapeHtml(DAYS[state.dayIdx].full) + '</span>' +
-              '<button type="button" class="mini-action" data-close-matrix-brief="1">Close</button>' +
+              '<button type="button" class="text-action" data-close-matrix-brief="1">Close</button>' +
             '</div>' +
             buildBriefingHTML(ev, true) +
           '</div>';
@@ -1545,7 +1499,7 @@
     host.innerHTML =
       '<div class="matrix-wrap">' +
         '<table class="matrix-table">' +
-          '<thead><tr><th>Resort &amp; Drive</th>' + headCols + '</tr></thead>' +
+          '<thead><tr><th>Resort &amp; drive</th>' + headCols + '</tr></thead>' +
           '<tbody>' + bodyRows + '</tbody>' +
         '</table>' +
       '</div>' +
@@ -1651,6 +1605,7 @@
     if (themeBtn) {
       themeBtn.addEventListener('click', () => {
         state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        state.themeUserSet = true;
         savePrefs();
         render();
       });
@@ -1755,17 +1710,6 @@
         const btn = e.target.closest('[data-view]');
         if (!btn) return;
         state.viewMode = btn.getAttribute('data-view');
-        savePrefs();
-        render();
-      });
-    }
-
-    const passSeg = document.getElementById('pass-seg');
-    if (passSeg) {
-      passSeg.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-pass]');
-        if (!btn) return;
-        state.passShading = btn.getAttribute('data-pass');
         savePrefs();
         render();
       });
