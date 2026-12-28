@@ -257,3 +257,141 @@ def test_dry_run_does_not_modify_output(tmp_path, monkeypatch):
     assert len(doc["resorts"]) == 1
     assert doc["resorts"][0]["trails_open"] == 3
     assert doc["resorts"][0]["stale"] is False
+
+
+def test_resorts_registry_has_all_epic_northeast_resorts():
+    registry_path = Path(__file__).parent.parent / "data" / "resorts.json"
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    resorts = registry["resorts"]
+    slugs = [r["slug"] for r in resorts]
+    assert len(slugs) == len(set(slugs)) == 16
+    for expected in [
+        "stowe",
+        "okemo",
+        "mount-snow",
+        "mount-sunapee",
+        "attitash",
+        "wildcat",
+        "crotched",
+        "hunter",
+        "jack-frost",
+        "big-boulder",
+        "roundtop",
+        "liberty",
+        "whitetail",
+        "seven-springs",
+        "hidden-valley-pa",
+        "laurel-mountain",
+    ]:
+        assert expected in slugs
+    for r in resorts:
+        assert r["onthesnow_region"] in {"new-england", "new-york", "pennsylvania"}
+        assert r["summit_elevation_m"] > 0
+        assert r["vertical_ft"] > 0
+
+
+def test_multiregion_onthesnow_fallback_caches_per_region(tmp_path, monkeypatch):
+    resorts_file = tmp_path / "resorts.json"
+    output_file = tmp_path / "conditions.json"
+    resorts_file.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "default_origin": {"label": "Newton Centre, MA", "lat": 42.3293, "lon": -71.1924},
+                "pass_restrictions": {},
+                "resorts": [
+                    {
+                        "slug": "stowe",
+                        "name": "Stowe Mountain Resort",
+                        "state": "VT",
+                        "region": "New England",
+                        "pass": "epic",
+                        "lat": 44.5303,
+                        "lon": -72.7814,
+                        "summit_elevation_m": 1116,
+                        "vertical_ft": 2360,
+                        "fallback_trails_total": 116,
+                        "fallback_lifts_total": 12,
+                        "domain": "stowe.com",
+                        "terrain_url": "https://www.stowe.com/terrain",
+                        "webcam_url": "https://www.stowe.com/cams",
+                        "onthesnow_region": "new-england",
+                        "onthesnow_slug": "stowe-mountain-resort",
+                        "key_lifts": ["FourRunner Quad"],
+                    },
+                    {
+                        "slug": "hunter",
+                        "name": "Hunter Mountain",
+                        "state": "NY",
+                        "region": "New York",
+                        "pass": "epic",
+                        "lat": 42.2030,
+                        "lon": -74.2255,
+                        "summit_elevation_m": 975,
+                        "vertical_ft": 1600,
+                        "fallback_trails_total": 67,
+                        "fallback_lifts_total": 12,
+                        "domain": "huntermtn.com",
+                        "terrain_url": "https://www.huntermtn.com/terrain",
+                        "webcam_url": "https://www.huntermtn.com/cams",
+                        "onthesnow_region": "new-york",
+                        "onthesnow_slug": "hunter-mountain",
+                        "key_lifts": ["Kaatskill Flyer"],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    meteo_fixture = json.loads((FIXTURES / "open_meteo_stowe.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(
+        "scripts.fetch_conditions.fetch_open_meteo_batched",
+        lambda client, resorts: {
+            r["slug"]: parse_open_meteo_response(meteo_fixture, [r])[r["slug"]]
+            for r in resorts
+        },
+    )
+    monkeypatch.setattr(
+        "scripts.fetch_conditions.fetch_vail_terrain",
+        lambda client, r: (_ for _ in ()).throw(TerrainFetchError("Akamai block")),
+    )
+
+    fetched_regions: list[str] = []
+
+    def fake_ots(client, region="new-england"):
+        fetched_regions.append(region)
+        if region == "new-england":
+            return {
+                "stowe-mountain-resort": {
+                    "open_status": "open",
+                    "trails_open": 24,
+                    "trails_total": 126,
+                    "lifts_open": 10,
+                    "lifts_total": 12,
+                    "snow_base_in": 8,
+                    "snow_summit_in": 20,
+                    "terrain_source": "onthesnow",
+                }
+            }
+        return {
+            "hunter-mountain": {
+                "open_status": "open",
+                "trails_open": 6,
+                "trails_total": 68,
+                "lifts_open": 5,
+                "lifts_total": 12,
+                "snow_base_in": 12,
+                "snow_summit_in": 18,
+                "terrain_source": "onthesnow",
+            }
+        }
+
+    monkeypatch.setattr("scripts.fetch_conditions.fetch_onthesnow_catalog", fake_ots)
+    doc = run_pipeline(resorts_file, output_file, dry_run=True)
+    assert fetched_regions == ["new-england", "new-york"]
+    by_slug = {r["slug"]: r for r in doc["resorts"]}
+    assert by_slug["stowe"]["trails_open"] == 24
+    assert by_slug["hunter"]["trails_open"] == 6
+    assert by_slug["hunter"]["stale"] is False
+

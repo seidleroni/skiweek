@@ -22,7 +22,7 @@ import httpx
 
 SCHEMA_VERSION = 1
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
-ONTHESNOW_SKIREPORT_URL = "https://www.onthesnow.com/new-england/skireport"
+ONTHESNOW_SKIREPORT_URL_TMPL = "https://www.onthesnow.com/{region}/skireport"
 WET_BULB_THRESHOLD_F = 27.5
 
 BROWSER_HEADERS = {
@@ -457,11 +457,15 @@ def fetch_vail_terrain(
     )
 
 
-def fetch_onthesnow_catalog(client: httpx.Client) -> dict[str, dict[str, Any]]:
-    """Fetch New England live terrain catalog from OnTheSnow as secondary source."""
-    resp = client.get(ONTHESNOW_SKIREPORT_URL, headers=BROWSER_HEADERS, follow_redirects=True)
+def fetch_onthesnow_catalog(
+    client: httpx.Client,
+    region: str = "new-england",
+) -> dict[str, dict[str, Any]]:
+    """Fetch regional live terrain catalog from OnTheSnow as secondary source."""
+    url = ONTHESNOW_SKIREPORT_URL_TMPL.format(region=region)
+    resp = client.get(url, headers=BROWSER_HEADERS, follow_redirects=True)
     if resp.status_code != 200:
-        raise TerrainFetchError(f"HTTP {resp.status_code} from onthesnow.com")
+        raise TerrainFetchError(f"HTTP {resp.status_code} from onthesnow.com/{region}")
     return parse_onthesnow_skireport_html(resp.text)
 
 
@@ -542,6 +546,7 @@ def merge_resort_record(
         "slug": slug,
         "name": resort_cfg["name"],
         "state": resort_cfg["state"],
+        "region": resort_cfg.get("region", "Northeast"),
         "pass": resort_cfg.get("pass", "epic"),
         "lat": resort_cfg["lat"],
         "lon": resort_cfg["lon"],
@@ -593,8 +598,8 @@ def run_pipeline(
 
     forecasts_by_slug: dict[str, list[dict[str, Any]]] = {}
     weather_error: str | None = None
-    onthesnow_catalog: dict[str, dict[str, Any]] | None = None
-    onthesnow_error: str | None = None
+    onthesnow_catalogs: dict[str, dict[str, dict[str, Any]]] = {}
+    onthesnow_errors: dict[str, str] = {}
 
     with httpx.Client(timeout=httpx.Timeout(timeout_s, connect=10.0)) as client:
         # 1. Batched Open-Meteo summit forecast
@@ -603,7 +608,7 @@ def run_pipeline(
         except Exception as exc:
             weather_error = str(exc)
 
-        # 2. Per-resort isolated terrain fetch (Vail primary, OnTheSnow fallback)
+        # 2. Per-resort isolated terrain fetch (Vail primary, OnTheSnow regional fallback)
         resort_records: list[dict[str, Any]] = []
         for resort_cfg in resorts_cfg:
             slug = resort_cfg["slug"]
@@ -617,22 +622,28 @@ def run_pipeline(
                 vail_error = str(exc)
 
             if terrain_data is None:
-                if onthesnow_catalog is None and onthesnow_error is None:
+                ots_region = resort_cfg.get("onthesnow_region", "new-england")
+                if ots_region not in onthesnow_catalogs and ots_region not in onthesnow_errors:
                     try:
-                        onthesnow_catalog = fetch_onthesnow_catalog(client)
+                        onthesnow_catalogs[ots_region] = fetch_onthesnow_catalog(
+                            client, region=ots_region
+                        )
                     except Exception as exc:
-                        onthesnow_error = str(exc)
+                        onthesnow_errors[ots_region] = str(exc)
 
                 ots_slug = resort_cfg.get("onthesnow_slug", slug)
-                if onthesnow_catalog and ots_slug in onthesnow_catalog:
-                    ots_entry = dict(onthesnow_catalog[ots_slug])
+                region_catalog = onthesnow_catalogs.get(ots_region)
+                if region_catalog and ots_slug in region_catalog:
+                    ots_entry = dict(region_catalog[ots_slug])
                     if not ots_entry.get("trails_total"):
                         ots_entry["trails_total"] = int(resort_cfg["fallback_trails_total"])
                     if not ots_entry.get("lifts_total"):
                         ots_entry["lifts_total"] = int(resort_cfg["fallback_lifts_total"])
                     terrain_data = ots_entry
                 else:
-                    fb_err = onthesnow_error or f"{ots_slug} missing from OnTheSnow catalog"
+                    fb_err = onthesnow_errors.get(
+                        ots_region, f"{ots_slug} missing from OnTheSnow {ots_region} catalog"
+                    )
                     terrain_error = f"Vail: {vail_error}; OnTheSnow: {fb_err}"
 
             record = merge_resort_record(

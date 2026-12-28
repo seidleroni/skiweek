@@ -1,6 +1,9 @@
-name: Update Ski Conditions
+name: Update Ski Conditions & Deploy Pages
 
 on:
+  push:
+    branches:
+      - master
   workflow_dispatch:
   schedule:
     # Active ski season: Nov 1 - Apr 30
@@ -18,14 +21,19 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
-  group: update-ski-data
+  group: pages-and-ski-data
   cancel-in-progress: false
 
 jobs:
   update:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
+    outputs:
+      should_deploy: ${{ steps.schedule_gate.outputs.should_run }}
     steps:
       - name: Check America/New_York season and DST schedule window
         id: schedule_gate
@@ -41,10 +49,7 @@ jobs:
           from zoneinfo import ZoneInfo
 
           now = datetime.now(ZoneInfo("America/New_York"))
-          # Active season: Nov 1 - Apr 30
           in_season = now.month >= 11 or now.month <= 4
-          # Allow scheduled runs near 05:45, 08:15, 12:15, 20:15 America/New_York
-          # (prevents duplicate EST/EDT triggers during March DST transition)
           target_minutes = [5 * 60 + 45, 8 * 60 + 15, 12 * 60 + 15, 20 * 60 + 15]
           cur_min = now.hour * 60 + now.minute
           near_slot = any(
@@ -83,3 +88,28 @@ jobs:
           fi
           git commit -m "chore(data): update ski conditions"
           git push
+
+  deploy:
+    needs: update
+    if: always() && (github.event_name == 'push' || needs.update.outputs.should_deploy == 'true') && needs.update.result != 'failure'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout latest master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "."
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
