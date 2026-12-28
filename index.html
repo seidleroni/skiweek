@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ski Week — New England 7-Day Ski Planner</title>
-  <meta name="description" content="Zero-server 7-day New England Epic Pass ski planner combining live trail/lift counts, summit-downscaled forecasts, wet-bulb snowmaking hours, and drive times." />
+  <title>Ski Week — Epic Northeast 7-Day Ski Planner</title>
+  <meta name="description" content="Zero-server 7-day Epic Northeast ski planner combining live trail/lift counts, summit-downscaled forecasts, wet-bulb snowmaking hours, and drive times across VT, NH, NY, and PA." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%230b111b'/%3E%3Crect x='3' y='15' width='2' height='6' rx='1' fill='%2338BDF8' opacity='.5'/%3E%3Crect x='7' y='11' width='2' height='10' rx='1' fill='%2322D3EE'/%3E%3Crect x='11' y='13' width='2' height='8' rx='1' fill='%2338BDF8' opacity='.75'/%3E%3Crect x='15' y='8' width='2' height='13' rx='1' fill='%2322D3EE'/%3E%3Crect x='19' y='13' width='2' height='8' rx='1' fill='%2338BDF8' opacity='.6'/%3E%3Cpath d='M2 15L8 8L13 11L18 6L22 10' stroke='%23F8FAFC' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -29,7 +29,7 @@
         </div>
         <div>
           <h1 class="brand-title">Ski Week</h1>
-          <p class="brand-sub">New England · 7-Day Ski Planner</p>
+          <p class="brand-sub">Epic Northeast · 7-Day Ski Planner</p>
         </div>
       </div>
 
@@ -48,24 +48,24 @@
           </button>
         </div>
 
-        <!-- Origin Selector Pill + Popover -->
-        <div class="origin-wrap">
-          <button id="origin-trigger" type="button" class="pill pill-btn" aria-expanded="false">
+        <!-- Clean Location Control (Current Location Button + Minimal Edit Popover) -->
+        <div class="origin-group">
+          <button id="origin-trigger" type="button" class="pill pill-btn origin-main-btn" aria-expanded="false" aria-haspopup="dialog" title="Change starting location">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
               <circle cx="12" cy="10" r="3"></circle>
             </svg>
             <span id="origin-label-pill">Newton Centre, MA</span>
           </button>
-          <div id="origin-popover" class="popover" role="dialog" aria-label="Choose Starting Location">
-            <p class="pop-title">Starting Location</p>
-            <div class="pop-input-row">
-              <input id="origin-input" type="text" class="text-input" placeholder="ZIP (e.g. 02459) or City..." />
-              <button id="origin-apply" type="button" class="btn-primary-sm">Set</button>
-            </div>
-            <div id="origin-chips" class="chip-grid"></div>
-            <p id="origin-routing-hint" class="pop-hint">Drive times via OSRM road routing with offline Haversine fallback.</p>
-          </div>
+          <button id="geo-btn" type="button" class="icon-btn geo-icon-btn" aria-label="Use my current location" title="Use my current location">
+            <svg id="geo-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="12" y1="2" x2="12" y2="6"></line>
+              <line x1="12" y1="18" x2="12" y2="22"></line>
+              <line x1="2" y1="12" x2="6" y2="12"></line>
+              <line x1="18" y1="12" x2="22" y2="12"></line>
+            </svg>
+          </button>
         </div>
 
         <!-- Theme Toggle -->
@@ -89,9 +89,40 @@
     </div>
   </header>
 
+  <!-- Viewport-clamped Location Popover (fixed position, always stays inside viewport) -->
+  <div id="origin-popover" class="popover" role="dialog" aria-label="Set Starting Location">
+    <p class="pop-title">Starting Location</p>
+    <button id="pop-geo-btn" type="button" class="geo-action-btn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"></circle>
+        <line x1="12" y1="2" x2="12" y2="6"></line>
+        <line x1="12" y1="18" x2="12" y2="22"></line>
+        <line x1="2" y1="12" x2="6" y2="12"></line>
+        <line x1="18" y1="12" x2="22" y2="12"></line>
+      </svg>
+      <span id="pop-geo-label">Use my current location</span>
+    </button>
+    <div class="pop-divider"><span>or enter city / ZIP</span></div>
+    <div class="pop-input-row">
+      <input id="origin-input" type="text" class="text-input" placeholder="e.g. 02459 or Albany, NY" autocomplete="postal-code" />
+      <button id="origin-apply" type="button" class="btn-primary-sm">Set</button>
+    </div>
+  </div>
+
   <div class="wrap">
     <!-- Season / Archive Banner -->
     <div id="season-banner" class="season-banner" role="status"></div>
+
+    <!-- =======================================================================
+         PROMINENT 7-DAY WEEK SELECTOR (TOP OF PAGE)
+         ======================================================================= -->
+    <section class="week-ribbon" aria-label="7-Day Forecast Selector">
+      <div class="week-ribbon-head">
+        <span class="week-ribbon-title">Pick Your Ski Day</span>
+        <span id="week-ribbon-range" class="week-ribbon-sub tabular">7-Day Outlook · ← / → keys</span>
+      </div>
+      <nav id="day-strip" class="day-strip" aria-label="7-Day Forecast Selector"></nav>
+    </section>
 
     <!-- =======================================================================
          BEST BET HERO STRIP
@@ -99,11 +130,9 @@
     <section id="hero-strip" class="hero-grid" aria-label="Best Bet Summary"></section>
 
     <!-- =======================================================================
-         CONTROLS BAR
+         COMPACT FILTER & VIEW BAR
          ======================================================================= -->
     <section class="controls-panel" aria-label="Planner Controls">
-      <nav id="day-strip" class="day-strip" aria-label="7-Day Forecast Selector"></nav>
-
       <div class="controls-row">
         <!-- 3-Option Ranking Priority -->
         <div>
@@ -118,9 +147,9 @@
             <span>Max Drive Time</span>
             <span id="drive-readout" class="tabular" style="color:var(--accent); font-size:0.78rem;">2h 30m</span>
           </div>
-          <input id="drive-slider" type="range" min="1.5" max="4.5" step="0.25" value="2.5" aria-label="Max Drive Time in Hours" />
+          <input id="drive-slider" type="range" min="1.5" max="6" step="0.25" value="2.5" aria-label="Max Drive Time in Hours" />
           <div class="slider-ticks tabular">
-            <span>1.5h</span><span>2.5h</span><span>3.5h</span><span>4.5h</span>
+            <span>1.5h</span><span>3h</span><span>4.5h</span><span>6h</span>
           </div>
         </div>
 
@@ -149,7 +178,7 @@
          MAIN CONTENT HOST (RANKED LIST OR 7-DAY MATRIX)
          ======================================================================= -->
     <main id="main-host">
-      <div class="board"><div class="empty-state">Loading live New England ski conditions…</div></div>
+      <div class="board"><div class="empty-state">Loading live Epic Northeast ski conditions…</div></div>
     </main>
 
     <!-- Collapsible Outside Drive Limit (Ranked List Mode) -->

@@ -46,14 +46,14 @@ pyproject.toml                          uv project and dependency definitions
 Managed with `uv` on Python 3.12+ with a single runtime dependency (`httpx`).
 
 ### 3.1 Terrain Fetching & Fault Isolation
-Each resort is fetched independently so a single timeout, HTTP 403, or WAF challenge never fails the pipeline:
+Each of the 16 Epic Northeast resorts (VT, NH, NY, PA) is fetched independently so a single timeout, HTTP 403, or WAF challenge never fails the pipeline:
 
 1. **Primary (Vail Resorts):** Fetches `/the-mountain/mountain-conditions/terrain-and-lift-status.aspx` and extracts the embedded `FR.TerrainStatusFeed` JSON using balanced-brace parsing, counting open/total trails across `GroomingAreas[].Trails[]`, open/total lifts, and key lift statuses (`open`, `hold`, `closed`).
-2. **Secondary live fallback (OnTheSnow):** Vail's Akamai edge currently returns a `vcui.system.down` error page (`1,868` bytes) to automated cloud requests. When `parse_vail_terrain_html()` detects an Akamai/bot challenge or missing feed, the pipeline lazily fetches `https://www.onthesnow.com/new-england/skireport` once per run, decodes the Next.js RSC payload (`self.__next_f.push`), and extracts live open/total trails, open/total lifts, base/summit snow depth (converted from cm to inches), and operating status (`openFlag`). Both `terrain_source` and `vail_status` are recorded transparently in `data/conditions.json`.
-3. **Tertiary fallback (cached / stale):** If both live terrain sources fail for a resort, `merge_resort_record()` preserves the resort's previous entry from `data/conditions.json` with `"stale": true`, `"stale_reason"`, and `"terrain_source": "cached"`, while still attaching fresh Open-Meteo weather when available.
+2. **Secondary live fallback (OnTheSnow multi-region):** Vail's Akamai edge currently returns a `vcui.system.down` error page (`1,868` bytes) to automated cloud requests. When `parse_vail_terrain_html()` detects an Akamai/bot challenge or missing feed, the pipeline lazily fetches each needed regional catalog (`https://www.onthesnow.com/{region}/skireport` for `new-england`, `new-york`, and `pennsylvania`) once per run, decodes the Next.js RSC payload (`self.__next_f.push`), and extracts live open/total trails, open/total lifts, base/summit snow depth (converted from cm to inches), and operating status (`openFlag`). Both `terrain_source` and `vail_status` are recorded transparently in `data/conditions.json`.
+3. **Tertiary fallback (cached / stale):** If both live terrain sources fail for a resort (for example, Laurel Mountain when not listed in the regional fallback catalog), `merge_resort_record()` preserves the resort's previous entry from `data/conditions.json` with `"stale": true`, `"stale_reason"`, and `"terrain_source": "cached"` (or `"unavailable"` on first run), while still attaching fresh Open-Meteo weather.
 
 ### 3.2 Batched Open-Meteo Summit Weather
-A single multi-location GET to `https://api.open-meteo.com/v1/forecast` queries all resorts at once using each resort's `lat`, `lon`, and `summit_elevation_m` (`elevation` parameter):
+A single multi-location GET to `https://api.open-meteo.com/v1/forecast` queries all 16 resorts at once using each resort's `lat`, `lon`, and `summit_elevation_m` (`elevation` parameter):
 - `past_days=1`, `forecast_days=7` (8 total days: index `0` provides yesterday's context so Day 0 can accurately detect `Refreeze`, indices `1..7` form the 7-day forecast)
 - `temperature_unit=fahrenheit`, `wind_speed_unit=mph`, `precipitation_unit=inch`, `timezone=America/New_York`
 - `daily=snowfall_sum,rain_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code`
@@ -83,13 +83,14 @@ Computed in `compute_badges(day, prev_day)`:
 
 ## 4. Frontend Mechanics (`index.html`, `styles.css`, `app.js`)
 
-### 4.1 Instant Render & Optional Live Refresh
-On load, `app.js` fetches `./data/conditions.json` and renders immediately. Clicking **Refresh** in the top status pill issues a batched client-side Open-Meteo request (with an 8-second `AbortController` timeout) to overlay the very latest hourly/daily summit forecast without leaving the page.
+### 4.1 Top-of-Page Week Ribbon & Live Refresh
+The 7-day forecast selector sits prominently at the very top of the page (directly under the sticky header, above the Best Bet Hero Strip and Filter Bar), showing each day's snow/rain outlook and tagging the week's highest-scoring day (`BEST`). On load, `app.js` fetches `./data/conditions.json` and renders immediately. Clicking **Refresh** in the top status pill issues a batched client-side Open-Meteo request (with a 10-second `AbortController` timeout) to overlay the latest summit forecast in place.
 
-### 4.2 Drive Times (OSRM + Haversine Fallback)
-- On initial paint, drive times render synchronously from cached values in `skiweek_prefs.driveCache` or from a Haversine-scaled baseline relative to Newton Centre, MA.
-- In the background, `ensureOsrmDriveTimes()` calls the public OSRM Table API (`annotations=duration,distance`) once per origin. Because public OSM rural speed tags systematically understate US highway/state-route speeds in NH/VT, durations are calibrated with road distance (`min(rawMin * 0.78, (roadMiles / 58) * 60 + 5)`) and cached per origin inside `skiweek_prefs`.
-- Custom origins check an offline New England ZIP/city table first, then fall back to `api.zippopotam.us` (5-digit US ZIPs) and Open-Meteo's geocoding API (city names).
+### 4.2 Browser Geolocation, Viewport-Clamped Popover & OSRM Routing
+- On first load (when no manual origin is saved), `app.js` silently attempts `navigator.geolocation.getCurrentPosition()` and reverse-geocodes via `api.bigdatacloud.net/data/reverse-geocode-client` so users anywhere in the Northeast see nearby mountains immediately. A dedicated crosshair button in the header lets users re-detect location at any time; if declined or unavailable, Newton Centre, MA serves as the silent fallback.
+- The minimal location popover uses `position: fixed` with dynamic `getBoundingClientRect()` clamping (`[12px, viewport - 12px]` on both axes, updated on `resize` and `scroll`) so it never clips outside the viewport at any screen resolution.
+- Drive times render synchronously from `skiweek_prefs.driveCache` or a road-factored Haversine fallback, then upgrade asynchronously via the public OSRM Table API (`annotations=duration,distance`) calibrated for US highway speeds (`min(rawMin * 0.78, (roadMiles / 58) * 60 + 5)`).
+- Manual inputs check a small offline ZIP/city lookup first, then fall back to `api.zippopotam.us` (5-digit US ZIPs) and Open-Meteo's geocoding API (city names).
 
 ### 4.3 Heuristic Terrain Expansion (Days 1–6)
 Day 0 always shows exact `LIVE` counts. For Days 1–6, `computeHeuristicProjection()` layers an estimate (`EST`) on top of the live baseline:
@@ -117,14 +118,14 @@ When all resorts report `0` open trails (November Pre-Season Watch), ranking swi
 
 ### 4.5 Client Persistence (`skiweek_prefs`)
 All client state lives in one JSON object under `window.localStorage.getItem('skiweek_prefs')`:
-`theme`, `originLabel`, `originLat`, `originLon`, `maxDriveHrs`, `priority`, `viewMode`, `passShading`, and `driveCache` (bounded to the 8 most recent origins).
+`theme`, `originLabel`, `originLat`, `originLon`, `originSource`, `maxDriveHrs`, `priority`, `viewMode`, `passShading`, and `driveCache` (bounded to the 8 most recent origins).
 
 ## 5. Automated Scraping & Deployment
 
 [`.github/workflows/update-ski-data.yml`](../.github/workflows/update-ski-data.yml) runs on `ubuntu-latest` with `actions/checkout@v4`, `astral-sh/setup-uv@v5`, and Python 3.12:
 - **Schedule:** Cron triggers cover both EST (UTC-5) and EDT (UTC-4) for Nov–Apr, paired with a Python `ZoneInfo("America/New_York")` schedule gate so runs execute once per target slot (5:45 AM, 8:15 AM, 12:15 PM, 8:15 PM ET) and pause May 1 – Oct 31.
 - **Manual trigger:** `workflow_dispatch` bypasses the seasonal gate for on-demand refreshes.
-- **Publishing:** Updated `data/conditions.json` commits are pushed to `master`, which automatically triggers GitHub Pages deployment.
+- **Guaranteed Auto-Deployment:** Because commits pushed with the default `GITHUB_TOKEN` do not trigger separate workflows, the `deploy` job runs directly inside `update-ski-data.yml` (via `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4`) after every scheduled scrape as well as on every `push` to `master`.
 
 ## 6. Running & Testing Locally
 
