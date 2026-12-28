@@ -28,18 +28,10 @@
       </div>
 
       <div class="header-right">
-        <!-- Data freshness + refresh -->
+        <!-- Combined trails + summit weather freshness -->
         <div id="status-pill" class="meta-chip" title="Loading conditions.json">
           <span id="status-dot" class="dot dot-loading"></span>
-          <span id="status-text">Loading…</span>
-          <button id="refresh-btn" type="button" class="text-action" title="Pull latest summit forecast from Open-Meteo">
-            <svg id="refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="23 4 23 10 17 10"></polyline>
-              <polyline points="1 20 1 14 7 14"></polyline>
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-            </svg>
-            <span>Refresh</span>
-          </button>
+          <span id="status-text" class="tabular">Loading…</span>
         </div>
 
         <!-- Clean Location Control (Origin Button + Browser GPS Crosshair) -->
@@ -154,9 +146,10 @@
 
     <!-- Inline Legend for Days 1-6 -->
     <div id="inline-legend" class="inline-legend">
-      <span class="legend-item"><span class="sw sw-live"></span> Solid = live open trails</span>
-      <span class="legend-item"><span class="sw sw-est"></span> Striped = projected expansion (<code>EST</code>)</span>
-      <span class="legend-note">Estimated from incoming snow + wet-bulb snowmaking hours (&lt; 27.5°F)</span>
+      <span class="legend-item"><span class="sw sw-live"></span> Solid = live baseline</span>
+      <span class="legend-item"><span class="sw sw-est"></span> Blue striped = projected openings (<code>EST</code>)</span>
+      <span class="legend-item"><span class="sw sw-close"></span> Brick striped = weather closures / wind holds (<code>EST</code>)</span>
+      <span id="legend-calibration-note" class="legend-note">Calibrated on 170 Northeast resort transitions (2021–2026)</span>
     </div>
 
     <!-- =======================================================================

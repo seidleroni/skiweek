@@ -395,3 +395,84 @@ def test_multiregion_onthesnow_fallback_caches_per_region(tmp_path, monkeypatch)
     assert by_slug["hunter"]["trails_open"] == 6
     assert by_slug["hunter"]["stale"] is False
 
+
+def test_append_daily_history_upserts_and_skips_stale(tmp_path):
+    from scripts.fetch_conditions import append_daily_history
+
+    hist = tmp_path / "history.jsonl"
+    doc1 = {
+        "days": ["2026-12-28"],
+        "resorts": [
+            {
+                "slug": "stowe",
+                "trails_open": 40,
+                "trails_total": 126,
+                "lifts_open": 8,
+                "lifts_total": 12,
+                "terrain_source": "onthesnow",
+                "stale": False,
+                "forecast": [
+                    {
+                        "date": "2026-12-28",
+                        "snowfall_in": 4.0,
+                        "rain_in": 0.0,
+                        "summit_high_f": 28,
+                        "summit_low_f": 18,
+                        "wind_gusts_mph": 30,
+                        "snowmaking_hours": 14,
+                    }
+                ],
+            },
+            {
+                "slug": "laurel-mountain",
+                "trails_open": 0,
+                "trails_total": 20,
+                "lifts_open": 0,
+                "lifts_total": 1,
+                "terrain_source": "unavailable",
+                "stale": True,
+                "forecast": [{"date": "2026-12-28"}],
+            },
+        ],
+    }
+    assert append_daily_history(doc1, hist) == 1
+    lines = [json.loads(x) for x in hist.read_text(encoding="utf-8").splitlines()]
+    assert len(lines) == 1
+    assert lines[0]["slug"] == "stowe"
+    assert lines[0]["trails_open"] == 40
+
+    # Same-day update should upsert in place (still 1 line), not duplicate
+    doc1["resorts"][0]["trails_open"] = 45
+    assert append_daily_history(doc1, hist) == 1
+    lines2 = [json.loads(x) for x in hist.read_text(encoding="utf-8").splitlines()]
+    assert len(lines2) == 1
+    assert lines2[0]["trails_open"] == 45
+
+
+def test_calibrated_heuristic_model_valid_and_bidirectional():
+    from scripts.calibrate_heuristic import BOUNDS, FEATURE_NAMES, fit_constrained_ridge
+
+    model_path = Path("data/heuristic_model.json")
+    assert model_path.exists()
+    model = json.loads(model_path.read_text(encoding="utf-8"))
+    w = model["weights"]
+    assert w["snowmaking_per_24h_cap"] > 0
+    assert w["natural_snow_per_10in"] > 0
+    assert w["wind_hold_excess_20mph"] < 0
+    assert w["rain_washout_per_in"] < 0
+    summary = model["calibration_summary"]
+    assert summary["transitions_n"] >= 50
+    assert summary["cv5_mae_trails"]["v2_calibrated"] < summary["cv5_mae_trails"]["v1_open_only"]
+
+    # Verify constrained ridge solver respects sign bounds on synthetic check
+    X = [
+        [1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0, 0.8, 0.2, 0.0, 0.0],
+    ]
+    y = [0.15, -0.30]
+    fitted = fit_constrained_ridge(X, y, lam=0.1)
+    assert len(fitted) == len(FEATURE_NAMES)
+    for val, (lo, hi) in zip(fitted, BOUNDS):
+        assert lo <= val <= hi
+
+

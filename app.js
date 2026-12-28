@@ -6,12 +6,42 @@
      ========================================================================= */
   const STORAGE_KEY = 'skiweek_prefs';
   const CONDITIONS_URL = './data/conditions.json';
+  const HEURISTIC_MODEL_URL = './data/heuristic_model.json';
   const ARCHIVE_STALE_MS = 48 * 60 * 60 * 1000;
+  const AUTO_RECHECK_MS = 30 * 60 * 1000;
   const NEWTON_COORDS = { lat: 42.3293, lon: -71.1924 };
+
+  // Empirically calibrated bidirectional trail open/close weights
+  // (Wayback Machine OnTheSnow + Stowe 2021-2026 joined with Open-Meteo Archive summit weather)
+  const DEFAULT_HEURISTIC_MODEL = {
+    model_version: 'v2-empirical-bidirectional',
+    calibration_summary: {
+      transitions_n: 170,
+      openings_n: 93,
+      closures_n: 31,
+      flat_n: 46,
+      resorts_covered: 8,
+      date_range: ['2021-11-28', '2026-04-02'],
+      cv5_mae_trails: { persistence: 9.01, v1_open_only: 14.49, v2_calibrated: 7.71 },
+      cv5_closure_mae_trails: { v1_open_only: 29.81, v2_calibrated: 12.36 }
+    },
+    weights: {
+      snowmaking_per_24h_cap: 0.0198,
+      natural_snow_per_10in: 0.1463,
+      wknd_holiday_ramp: 0.0,
+      wind_hold_excess_20mph: -0.1925,
+      rain_washout_per_in: -0.2557,
+      thaw_melt_per_20deg_days: -0.005,
+      refreeze_hold: -0.005,
+      midweek_pullback: 0.0
+    }
+  };
+  let HEURISTIC_MODEL = DEFAULT_HEURISTIC_MODEL;
 
   // Silent offline ZIP/city fallback for offline/sandbox use
   const OFFLINE_LOOKUP = {
     '02459': { label: 'Newton Centre, MA', lat: 42.3293, lon: -71.1924 },
+    '01803': { label: 'Burlington, MA',    lat: 42.5048, lon: -71.1956 },
     '02116': { label: 'Boston, MA',        lat: 42.3601, lon: -71.0589 },
     '02138': { label: 'Cambridge, MA',     lat: 42.3736, lon: -71.1097 },
     '01608': { label: 'Worcester, MA',     lat: 42.2626, lon: -71.8023 },
@@ -23,7 +53,7 @@
     '15222': { label: 'Pittsburgh, PA',    lat: 40.4406, lon: -79.9959 }
   };
 
-  // Used strictly for heuristic weekend/holiday ops expansion multiplier (no pass shading)
+  // Used strictly for heuristic weekend/holiday ops check (no pass shading)
   const HOLIDAY_DATES = new Set([
     '2026-11-27',
     '2026-12-25',
@@ -84,16 +114,16 @@
   let RESORTS = [];
   let DATA_META = {
     generatedAt: null,
+    lastFetchedMs: 0,
     isArchiveAge: false,
-    allClosedLive: false,
-    weatherSource: 'conditions',
-    weatherRefreshedAt: null
+    allClosedLive: false
   };
 
   const state = {
     ...DEFAULT_PREFS,
     driveCache: {},
     dayIdx: 0,
+    drawerDayIdx: null, // In-place day inspection inside an expanded resort without reordering the list
     expandedSlug: null,
     outsideOpen: false,
     previewMode: 'auto',
@@ -305,12 +335,22 @@
       const res = await fetch(url, controller ? { signal: controller.signal } : {});
       if (!res.ok) throw new Error('Reverse geocode HTTP ' + res.status);
       const data = await res.json();
-      const city = data.city || data.locality || '';
+      // Prefer the most specific adminLevel 8 municipality (e.g. Burlington, Newton, Cambridge, Boston)
+      // because BigDataCloud sets data.city='Boston' for all Greater Boston suburbs.
+      const admins = (data.localityInfo && Array.isArray(data.localityInfo.administrative))
+        ? data.localityInfo.administrative
+        : [];
+      const lvl8 = admins.filter((a) => a && a.adminLevel === 8 && a.name);
+      const place =
+        (lvl8.length ? lvl8[lvl8.length - 1].name : '') ||
+        data.city ||
+        data.locality ||
+        '';
       const subCode = typeof data.principalSubdivisionCode === 'string' && data.principalSubdivisionCode.includes('-')
         ? data.principalSubdivisionCode.split('-')[1]
         : (data.principalSubdivision || '');
-      if (city && subCode) return city + ', ' + subCode;
-      if (city) return city;
+      if (place && subCode) return place + ', ' + subCode;
+      if (place) return place;
     } catch (e) {
       // Fall through to coordinate label
     } finally {
@@ -344,35 +384,50 @@
     state.locating = true;
     updateGeoButtonsUI();
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        const label = await reverseGeocode(lat, lon);
-        state.originLat = lat;
-        state.originLon = lon;
-        state.originLabel = label;
-        state.originSource = 'geo';
-        state.locating = false;
-        closePopover();
-        savePrefs();
-        updateGeoButtonsUI();
-        render();
-        ensureOsrmDriveTimes();
-        if (!silent) showToast('Location set to ' + label);
-      },
-      (err) => {
-        state.locating = false;
-        updateGeoButtonsUI();
-        if (!silent) {
-          if (err && err.code === 1) {
-            showToast('Location permission denied — type a city or ZIP instead.');
-          } else {
-            showToast('Could not detect location — type a city or ZIP instead.');
-          }
+    const onSuccess = async (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      const label = await reverseGeocode(lat, lon);
+      state.originLat = lat;
+      state.originLon = lon;
+      state.originLabel = label;
+      state.originSource = 'geo';
+      state.locating = false;
+      closePopover();
+      savePrefs();
+      updateGeoButtonsUI();
+      render();
+      ensureOsrmDriveTimes();
+      if (!silent) showToast('Location set to ' + label);
+    };
+
+    const onFinalError = (err) => {
+      state.locating = false;
+      updateGeoButtonsUI();
+      if (!silent) {
+        if (err && err.code === 1) {
+          showToast('Location permission denied — type a city or ZIP instead.');
+        } else {
+          showToast('Could not detect location — type a city or ZIP instead.');
         }
+      }
+    };
+
+    // Prefer high accuracy (Wi-Fi/GPS) first so suburbs resolve accurately; fall back to coarse if needed
+    navigator.geolocation.getCurrentPosition(
+      onSuccess,
+      (err) => {
+        if (err && err.code === 1) {
+          onFinalError(err);
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          onSuccess,
+          onFinalError,
+          { enableHighAccuracy: false, timeout: 6500, maximumAge: 300000 }
+        );
       },
-      { enableHighAccuracy: false, timeout: 6500, maximumAge: 600000 }
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 }
     );
   }
 
@@ -547,46 +602,99 @@
 
     const genMs = doc.generated_at ? Date.parse(doc.generated_at) : NaN;
     DATA_META.generatedAt = doc.generated_at || null;
+    DATA_META.lastFetchedMs = Date.now();
     DATA_META.isArchiveAge = !isNaN(genMs) && (Date.now() - genMs > ARCHIVE_STALE_MS);
     DATA_META.allClosedLive = RESORTS.every((r) => r.liveTrails === 0);
-    DATA_META.weatherSource = 'conditions';
     state.loadError = null;
   }
 
-  async function loadConditionsJson() {
+  async function loadHeuristicModel() {
     try {
-      const res = await fetch(CONDITIONS_URL, { cache: 'no-cache' });
-      if (!res.ok) throw new Error('HTTP ' + res.status + ' loading data/conditions.json');
+      const res = await fetch(HEURISTIC_MODEL_URL, { cache: 'no-cache' });
+      if (!res.ok) return;
       const doc = await res.json();
-      hydrateFromConditions(doc);
-      updateWeatherPill(false);
-      render();
-      ensureOsrmDriveTimes();
-      if (state.originSource === 'default') {
-        requestBrowserLocation(true);
+      if (doc && doc.weights && typeof doc.weights === 'object') {
+        HEURISTIC_MODEL = {
+          ...DEFAULT_HEURISTIC_MODEL,
+          ...doc,
+          weights: { ...DEFAULT_HEURISTIC_MODEL.weights, ...doc.weights },
+          calibration_summary: {
+            ...DEFAULT_HEURISTIC_MODEL.calibration_summary,
+            ...(doc.calibration_summary || {})
+          }
+        };
       }
-    } catch (err) {
-      state.loadError = err && err.message ? err.message : 'Unable to load ./data/conditions.json';
-      updateWeatherPill(false);
+    } catch (e) {
+      // Baked-in calibrated defaults remain active
+    }
+  }
+
+  async function repairStaleGeoLabelIfNeeded() {
+    if (state.originSource !== 'geo') return;
+    if (state.originLabel !== 'Boston, MA') return;
+    // Earlier BigDataCloud parsing mapped suburbs like Burlington/Newton to "Boston, MA"
+    const refined = await reverseGeocode(state.originLat, state.originLon);
+    if (refined && refined !== state.originLabel && !refined.includes('°')) {
+      state.originLabel = refined;
+      savePrefs();
       render();
     }
   }
 
+  async function loadConditionsJson(isBackgroundRecheck) {
+    try {
+      if (!isBackgroundRecheck) {
+        await loadHeuristicModel();
+      }
+      const res = await fetch(CONDITIONS_URL, { cache: 'no-cache' });
+      if (!res.ok) throw new Error('HTTP ' + res.status + ' loading data/conditions.json');
+      const doc = await res.json();
+      const prevGen = DATA_META.generatedAt;
+      hydrateFromConditions(doc);
+      updateWeatherPill();
+      render();
+      if (!isBackgroundRecheck) {
+        ensureOsrmDriveTimes();
+        if (state.originSource === 'default') {
+          requestBrowserLocation(true);
+        } else {
+          repairStaleGeoLabelIfNeeded();
+        }
+      } else if (prevGen && doc.generated_at && doc.generated_at !== prevGen) {
+        showToast('New conditions snapshot loaded (' + fmtTimestampShort(doc.generated_at) + ').');
+      }
+    } catch (err) {
+      if (!isBackgroundRecheck) {
+        state.loadError = err && err.message ? err.message : 'Unable to load ./data/conditions.json';
+        updateWeatherPill();
+        render();
+      }
+    }
+  }
+
   /* =========================================================================
-     6. HEURISTIC EXPANSION & UNIFIED SCORING ENGINE
+     6. EMPIRICALLY CALIBRATED BIDIRECTIONAL TRAIL PROJECTION & SCORING ENGINE
      ========================================================================= */
+  function windExposureFactor(summitElevM) {
+    return Math.max(0.65, Math.min(1.35, 0.70 + ((summitElevM || 900) - 600) / 1000));
+  }
+
   function computeHeuristicProjection(resort, dayIdx) {
     const effMode = getEffectiveSeasonMode();
     const isPreSeason = effMode === 'pre';
     const baseLiveTrails = isPreSeason ? 0 : resort.liveTrails;
     const baseLiveLifts = isPreSeason ? 0 : resort.liveLifts;
+    const totalTrails = Math.max(1, resort.totalTrails);
+    const dTarget = resort.days[dayIdx] || { snow: 0, rain: 0, sumHi: 30, sumLo: 20, gusts: 15, smHrs: 0 };
 
     if (isPreSeason) {
       let cumSnow = 0;
       let cumSmHrs = 0;
+      let cumRain = 0;
       for (let i = 0; i < resort.days.length; i++) {
         cumSnow += resort.days[i].snow;
         cumSmHrs += resort.days[i].smHrs;
+        cumRain += resort.days[i].rain;
       }
       return {
         isClosed: true,
@@ -595,11 +703,16 @@
         liveTrails: 0,
         liveLifts: 0,
         projectedTrails: 0,
+        deltaTrails: 0,
         addedTrails: 0,
+        closedTrails: 0,
         projectedLifts: 0,
         cumSnow: Math.round(cumSnow * 10) / 10,
         cumSmHrs,
-        opsFactor: 'Pre-season watch',
+        cumRain: Math.round(cumRain * 100) / 100,
+        targetGusts: dTarget.gusts,
+        driverNote: 'Pre-season watch',
+        closureCause: null,
         confidence: 'Medium'
       };
     }
@@ -613,11 +726,16 @@
         liveTrails: 0,
         liveLifts: 0,
         projectedTrails: 0,
+        deltaTrails: 0,
         addedTrails: 0,
+        closedTrails: 0,
         projectedLifts: 0,
         cumSnow: resort.days[0] ? resort.days[0].snow : 0,
         cumSmHrs: resort.days[0] ? resort.days[0].smHrs : 0,
-        opsFactor: 'Closed',
+        cumRain: resort.days[0] ? resort.days[0].rain : 0,
+        targetGusts: dTarget.gusts,
+        driverNote: 'Closed today',
+        closureCause: null,
         confidence: 'High'
       };
     }
@@ -630,72 +748,172 @@
         liveTrails: baseLiveTrails,
         liveLifts: baseLiveLifts,
         projectedTrails: baseLiveTrails,
+        deltaTrails: 0,
         addedTrails: 0,
+        closedTrails: 0,
         projectedLifts: baseLiveLifts,
         cumSnow: resort.days[0] ? resort.days[0].snow : 0,
         cumSmHrs: resort.days[0] ? resort.days[0].smHrs : 0,
-        opsFactor: 'Live ops',
+        cumRain: resort.days[0] ? resort.days[0].rain : 0,
+        targetGusts: dTarget.gusts,
+        driverNote: 'Live report',
+        closureCause: null,
         confidence: 'High'
       };
     }
 
     let cumSnow = 0;
     let cumSmHrs = 0;
+    let cumRain = 0;
+    let cumThawDeg = 0;
     for (let i = 0; i <= dayIdx && i < resort.days.length; i++) {
-      cumSnow += resort.days[i].snow;
-      cumSmHrs += resort.days[i].smHrs;
+      const dd = resort.days[i];
+      cumSnow += dd.snow;
+      cumSmHrs += dd.smHrs;
+      cumRain += dd.rain;
+      if (dd.sumHi > 38) cumThawDeg += (dd.sumHi - 38);
     }
     cumSnow = Math.round(cumSnow * 10) / 10;
+    cumRain = Math.round(cumRain * 100) / 100;
 
+    const dPrev = dayIdx > 0 ? resort.days[dayIdx - 1] : null;
+    const isRefreeze = Boolean(
+      dPrev &&
+      (dPrev.rain >= 0.15 || dPrev.sumHi >= 37) &&
+      dTarget.sumLo <= 26 &&
+      dTarget.snow < 2.0
+    );
+
+    const d0Obj = DAYS[0];
     const dObj = DAYS[dayIdx];
-    const isWkndOrHoliday = Boolean(dObj && (HOLIDAY_DATES.has(dObj.iso) || WEEKEND_DOW.has(dObj.dow)));
-    const opsMult = isWkndOrHoliday ? 1.12 : 1.0;
+    const wk0 = (d0Obj && (HOLIDAY_DATES.has(d0Obj.iso) || WEEKEND_DOW.has(d0Obj.dow))) ? 1 : 0;
+    const wkT = (dObj && (HOLIDAY_DATES.has(dObj.iso) || WEEKEND_DOW.has(dObj.dow))) ? 1 : 0;
 
-    if (baseLiveTrails === 0 && cumSmHrs < 16 && cumSnow < 2) {
-      return {
-        isClosed: true,
-        isPreSeason: false,
-        isProjection: true,
-        liveTrails: 0,
-        liveLifts: 0,
-        projectedTrails: 0,
-        addedTrails: 0,
-        projectedLifts: 0,
-        cumSnow,
-        cumSmHrs,
-        opsFactor: 'Closed',
-        confidence: 'Medium'
-      };
+    // Closed today (e.g. storm/rain closure): only project reopening once cold snowmaking or snow returns and target day is skiable
+    if (baseLiveTrails === 0) {
+      const severeTarget = dTarget.gusts >= 52 || dTarget.rain >= 0.35;
+      if (severeTarget || (cumSmHrs < 24 && cumSnow < 3.0)) {
+        return {
+          isClosed: true,
+          isPreSeason: false,
+          isProjection: true,
+          liveTrails: 0,
+          liveLifts: 0,
+          projectedTrails: 0,
+          deltaTrails: 0,
+          addedTrails: 0,
+          closedTrails: 0,
+          projectedLifts: 0,
+          cumSnow,
+          cumSmHrs,
+          cumRain,
+          targetGusts: dTarget.gusts,
+          driverNote: severeTarget ? 'Weather hold' : 'Insufficient recovery',
+          closureCause: severeTarget ? (dTarget.gusts >= 52 ? 'wind' : 'rain') : null,
+          confidence: dayIdx <= 2 ? 'High' : 'Medium'
+        };
+      }
     }
 
-    const startTrails = baseLiveTrails === 0 ? 4 : baseLiveTrails;
-    const smGain = (cumSmHrs / 20) * (resort.snowmakingCap * 0.35);
-    const snowGain = cumSnow * 0.52;
-    const rawAdd = Math.round((smGain + snowGain) * opsMult);
+    const w = (HEURISTIC_MODEL && HEURISTIC_MODEL.weights) || DEFAULT_HEURISTIC_MODEL.weights;
+    const openFrac = baseLiveTrails / totalTrails;
+    const headroom = Math.max(0, 1 - openFrac);
+    const smCap = (resort.snowmakingCap || 8) / 10;
+    const exposure = windExposureFactor(resort.summitElevM);
+    const openDamp =
+      dTarget.gusts >= 45 || dTarget.rain >= 0.35
+        ? 0.15
+        : (dTarget.gusts >= 38 || dTarget.rain >= 0.20 ? 0.45 : 1.0);
 
-    const projectedTrails = Math.min(resort.totalTrails, startTrails + rawAdd);
-    const addedTrails = Math.max(0, projectedTrails - baseLiveTrails);
+    // Positive opening signals (scaled by remaining closed headroom & storm-day dampener)
+    const openSm = ((cumSmHrs / 24) * smCap * headroom * openDamp) * (w.snowmaking_per_24h_cap || 0);
+    const openSnow = ((cumSnow / 10) * headroom * openDamp) * (w.natural_snow_per_10in || 0);
+    const openWknd = (Math.max(0, wkT - wk0) * headroom * openDamp) * (w.wknd_holiday_ramp || 0);
 
-    const startLifts = baseLiveLifts === 0 ? 1 : baseLiveLifts;
-    const liftGain = Math.floor(addedTrails / 8) + (isWkndOrHoliday && addedTrails >= 3 ? 1 : 0);
-    const projectedLifts = Math.min(resort.totalLifts, startLifts + liftGain);
+    // Negative weather closure / hold signals (scaled by currently open terrain)
+    const closeWind = ((Math.max(0, dTarget.gusts - 36) / 20) * exposure * openFrac) * (w.wind_hold_excess_20mph || 0);
+    const closeRain = (cumRain * openFrac) * (w.rain_washout_per_in || 0);
+    const closeThaw = ((cumThawDeg / 20) * openFrac) * (w.thaw_melt_per_20deg_days || 0);
+    const closeRefreeze = ((isRefreeze ? 1 : 0) * openFrac) * (w.refreeze_hold || 0);
+    const closeMidweek = (Math.max(0, wk0 - wkT) * openFrac) * (w.midweek_pullback || 0);
+
+    const netDeltaFrac =
+      openSm + openSnow + openWknd +
+      closeWind + closeRain + closeThaw + closeRefreeze + closeMidweek;
+
+    let rawProjected = baseLiveTrails + Math.round(netDeltaFrac * totalTrails);
+    if (baseLiveTrails === 0 && rawProjected > 0) {
+      rawProjected = Math.max(2, rawProjected);
+    }
+    const projectedTrails = Math.max(0, Math.min(totalTrails, rawProjected));
+    const deltaTrails = projectedTrails - baseLiveTrails;
+    const addedTrails = Math.max(0, deltaTrails);
+    const closedTrails = Math.max(0, -deltaTrails);
+
+    // Estimate lifts up or down consistently with projected trails & wind holds
+    let projectedLifts = baseLiveLifts;
+    if (projectedTrails === 0) {
+      projectedLifts = 0;
+    } else if (deltaTrails > 0) {
+      const startLifts = baseLiveLifts === 0 ? 1 : baseLiveLifts;
+      projectedLifts = Math.min(resort.totalLifts, startLifts + Math.floor(addedTrails / 8));
+    } else if (deltaTrails < 0) {
+      const trailsPerLift = Math.max(5, baseLiveTrails / Math.max(1, baseLiveLifts));
+      const windExtraHold = dTarget.gusts >= 48 ? 1 : 0;
+      const liftDrop = Math.max(1, Math.round(closedTrails / trailsPerLift)) + windExtraHold;
+      projectedLifts = Math.max(1, Math.min(resort.totalLifts, baseLiveLifts - liftDrop));
+    } else if (dTarget.gusts >= 45 && baseLiveLifts > 1) {
+      projectedLifts = Math.max(1, baseLiveLifts - 1);
+    }
+
+    // Human-readable primary driver explanation
+    let closureCause = null;
+    const driverParts = [];
+    if (closedTrails > 0) {
+      const windImpact = Math.abs(closeWind);
+      const rainImpact = Math.abs(closeRain);
+      if (windImpact >= 0.02 && rainImpact >= 0.02) {
+        closureCause = 'wind/rain';
+        driverParts.push('Wind holds & rain washout');
+      } else if (windImpact >= rainImpact && windImpact >= 0.015) {
+        closureCause = 'wind';
+        driverParts.push('Summit wind holds (' + dTarget.gusts + ' mph)');
+      } else if (rainImpact >= 0.015) {
+        closureCause = 'rain';
+        driverParts.push('Rain washout (' + cumRain + '" rain)');
+      } else {
+        closureCause = 'weather';
+        driverParts.push('Thaw / refreeze hold');
+      }
+    } else if (addedTrails > 0) {
+      if (openSnow >= openSm && cumSnow >= 1.5) driverParts.push('Natural snow (' + cumSnow + '")');
+      if (cumSmHrs >= 12) driverParts.push('Snowmaking (' + cumSmHrs + 'h)');
+      if (!driverParts.length) driverParts.push('Cold recovery');
+    } else {
+      driverParts.push('Steady ops');
+    }
 
     let confidence = 'Medium';
     if (dayIdx <= 2) confidence = 'High';
     else if (dayIdx >= 5) confidence = 'Low';
 
     return {
-      isClosed: false,
+      isClosed: projectedTrails === 0,
       isPreSeason: false,
       isProjection: true,
       liveTrails: baseLiveTrails,
       liveLifts: baseLiveLifts,
       projectedTrails,
+      deltaTrails,
       addedTrails,
+      closedTrails,
       projectedLifts,
       cumSnow,
       cumSmHrs,
-      opsFactor: isWkndOrHoliday ? 'Holiday/wknd (+12%)' : 'Midweek (1.0×)',
+      cumRain,
+      targetGusts: dTarget.gusts,
+      driverNote: driverParts.join(' + '),
+      closureCause,
       confidence
     };
   }
@@ -801,23 +1019,14 @@
   }
 
   /* =========================================================================
-     7. LIVE OPEN-METEO REFRESH (CLIENT-SIDE OPTIONAL OVERLAY)
+     7. DATA FRESHNESS STATUS (COMBINED TRAILS + SUMMIT WEATHER SNAPSHOT)
      ========================================================================= */
-  function updateWeatherPill(loading) {
+  function updateWeatherPill() {
     const dot = document.getElementById('status-dot');
     const txt = document.getElementById('status-text');
-    const icon = document.getElementById('refresh-icon');
     const pill = document.getElementById('status-pill');
     const footerRefresh = document.getElementById('footer-refresh');
-    if (!dot || !txt || !icon || !pill) return;
-
-    if (loading) {
-      dot.className = 'dot dot-loading';
-      txt.textContent = 'Refreshing…';
-      icon.classList.add('spin');
-      return;
-    }
-    icon.classList.remove('spin');
+    if (!dot || !txt || !pill) return;
 
     if (state.loadError) {
       dot.className = 'dot dot-amber';
@@ -830,148 +1039,22 @@
     const genShort = fmtTimestampShort(DATA_META.generatedAt);
     const genAge = fmtRelativeAge(DATA_META.generatedAt);
     const genWithAge = genAge ? genShort + ' (' + genAge + ')' : genShort;
+    const scheduleTip = 'Trails, lifts, and summit weather auto-refresh 4× daily (5:45 AM, 8:15 AM, 12:15 PM, 8:15 PM ET).';
 
-    if (DATA_META.weatherSource === 'live_client') {
-      dot.className = 'dot dot-emerald';
-      txt.textContent = 'Weather live · ' + (DATA_META.weatherRefreshedAt || 'now') + ' · Data ' + genShort;
-      pill.title =
-        'Live Open-Meteo summit forecast refreshed in browser at ' +
-        (DATA_META.weatherRefreshedAt || 'now') +
-        '. Trail & lift snapshot last refreshed ' +
-        genWithAge +
-        '.';
-      if (footerRefresh) {
-        footerRefresh.textContent =
-          'Last data refresh: ' + genWithAge + ' · Weather refreshed in browser at ' + (DATA_META.weatherRefreshedAt || 'now');
-      }
-    } else if (getEffectiveSeasonMode() === 'off') {
+    if (getEffectiveSeasonMode() === 'off') {
       dot.className = 'dot dot-amber';
       txt.textContent = 'Archive · ' + genWithAge;
-      pill.title = 'Conditions snapshot is over 48 hours old (Archive Mode). Last data refresh: ' + genWithAge;
+      pill.title = 'Conditions snapshot is over 48 hours old (Archive Mode). Last data refresh: ' + genWithAge + '. ' + scheduleTip;
       if (footerRefresh) {
         footerRefresh.textContent = 'Last data refresh: ' + genWithAge + ' (Archive Mode)';
       }
     } else {
       dot.className = 'dot dot-emerald';
       txt.textContent = 'Refreshed ' + genWithAge;
-      pill.title = 'Last data refresh from ./data/conditions.json: ' + genWithAge;
+      pill.title = 'Last trails + weather refresh: ' + genWithAge + '. ' + scheduleTip;
       if (footerRefresh) {
         footerRefresh.textContent = 'Last data refresh: ' + genWithAge;
       }
-    }
-  }
-
-  async function refreshOpenMeteo() {
-    if (!RESORTS.length) {
-      await loadConditionsJson();
-      return;
-    }
-    updateWeatherPill(true);
-    let timer = null;
-    try {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      if (controller) timer = setTimeout(() => controller.abort(), 10000);
-
-      const params = new URLSearchParams({
-        latitude: RESORTS.map((r) => r.lat).join(','),
-        longitude: RESORTS.map((r) => r.lon).join(','),
-        elevation: RESORTS.map((r) => r.summitElevM).join(','),
-        past_days: '1',
-        forecast_days: '7',
-        daily: 'snowfall_sum,rain_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code',
-        hourly: 'temperature_2m,relative_humidity_2m',
-        temperature_unit: 'fahrenheit',
-        wind_speed_unit: 'mph',
-        precipitation_unit: 'inch',
-        timezone: 'America/New_York'
-      });
-
-      const res = await fetch(
-        'https://api.open-meteo.com/v1/forecast?' + params.toString(),
-        controller ? { signal: controller.signal, cache: 'no-store' } : { cache: 'no-store' }
-      );
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      if (!Array.isArray(data) || data.length !== RESORTS.length) {
-        throw new Error('Unexpected response shape');
-      }
-
-      data.forEach((entry, idx) => {
-        const r = RESORTS[idx];
-        const d = entry.daily;
-        const h = entry.hourly;
-        const snowUnit = String((entry.daily_units && entry.daily_units.snowfall_sum) || 'inch').toLowerCase();
-        const snowFactor = snowUnit.includes('cm') ? 1 / 2.54 : 1;
-        const lapseHi = Math.max(2, Math.round((r.vert / 1000) * 3.2));
-        const lapseLo = Math.max(1, Math.round((r.vert / 1000) * 2.4));
-
-        const totalSlots = d.time.length;
-        const startIdx = totalSlots >= 8 ? 1 : 0;
-        const allDays = [];
-        for (let i = 0; i < totalSlots; i++) {
-          const snow = Math.round(((Number(d.snowfall_sum[i]) || 0) * snowFactor) * 10) / 10;
-          const rain = Math.round((Number(d.rain_sum[i]) || 0) * 100) / 100;
-          const sumHi = Math.round(Number(d.temperature_2m_max[i]) || 0);
-          const sumLo = Math.round(Number(d.temperature_2m_min[i]) || 0);
-          const gusts = Math.round(Number(d.wind_gusts_10m_max[i]) || 0);
-          let smHrs = 0;
-          for (let hr = 0; hr < 24; hr++) {
-            const k = i * 24 + hr;
-            if (h.temperature_2m[k] != null && h.relative_humidity_2m[k] != null) {
-              if (calcWetBulbF(Number(h.temperature_2m[k]), Number(h.relative_humidity_2m[k])) < 27.5) {
-                smHrs++;
-              }
-            }
-          }
-          allDays.push({
-            date: d.time[i],
-            snow,
-            rain,
-            sumHi,
-            sumLo,
-            baseHi: sumHi + lapseHi,
-            baseLo: sumLo + lapseLo,
-            gusts,
-            weatherCode: Number(d.weather_code[i]) || 0,
-            smHrs,
-            badges: []
-          });
-        }
-
-        const forecast7 = [];
-        for (let i = startIdx; i < Math.min(startIdx + 7, allDays.length); i++) {
-          const cur = allDays[i];
-          const prev = i > 0 ? allDays[i - 1] : null;
-          const b = [];
-          if (cur.gusts >= 38) b.push('Wind Risk');
-          if (cur.snow >= 3.0) b.push('Fresh Snow');
-          if (cur.rain >= 0.15) b.push('Rain/Mix');
-          else if (prev && (prev.rain >= 0.15 || prev.sumHi >= 37) && cur.sumLo <= 26 && cur.snow < 2.0) {
-            b.push('Refreeze');
-          }
-          cur.badges = b;
-          forecast7.push(cur);
-        }
-        r.days = forecast7;
-      });
-
-      if (RESORTS[0] && RESORTS[0].days.length >= 7) {
-        DAYS = buildDayObjects(RESORTS[0].days.map((d) => d.date));
-      }
-      DATA_META.weatherSource = 'live_client';
-      DATA_META.weatherRefreshedAt = new Date().toLocaleTimeString([], {
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short'
-      });
-      updateWeatherPill(false);
-      render();
-      showToast('Live Open-Meteo summit forecast updated.');
-    } catch (err) {
-      updateWeatherPill(false);
-      showToast('Could not reach Open-Meteo — keeping cached conditions.json.');
-    } finally {
-      if (timer) clearTimeout(timer);
     }
   }
 
@@ -1191,14 +1274,32 @@
       );
     }
 
+    if (proj.closedTrails > 0) {
+      const keepPct = resort.totalTrails > 0 ? Math.round((proj.projectedTrails / resort.totalTrails) * 100) : 0;
+      const lossPct = resort.totalTrails > 0
+        ? Math.max(2, Math.min(100 - keepPct, Math.round((proj.closedTrails / resort.totalTrails) * 100)))
+        : 0;
+      const causeTag = proj.closureCause ? ' ' + escapeHtml(proj.closureCause) : ' est.';
+      return (
+        '<div class="terrain-cell">' +
+          '<div class="terrain-top"><span class="trails-label tabular">~' + proj.projectedTrails + ' <span>/ ' + resort.totalTrails + ' trails</span></span><span class="tag-est">EST</span></div>' +
+          '<div class="bar-track"><div class="bar-live" style="width:' + keepPct + '%"></div><div class="bar-close" style="width:' + lossPct + '%"></div></div>' +
+          '<div class="terrain-sub tabular">Now ' + proj.liveTrails + ' · <span class="est-minus">-' + proj.closedTrails + causeTag + '</span> · ~' + proj.projectedLifts + '/' + resort.totalLifts + ' lifts</div>' +
+        '</div>'
+      );
+    }
+
     const addPct = resort.totalTrails > 0
       ? Math.max(0, Math.min(100 - livePct, Math.round((proj.addedTrails / resort.totalTrails) * 100)))
       : 0;
+    const deltaHtml = proj.addedTrails > 0
+      ? '<span class="est-plus">+' + proj.addedTrails + ' est.</span>'
+      : '<span>Steady</span>';
     return (
       '<div class="terrain-cell">' +
         '<div class="terrain-top"><span class="trails-label tabular">~' + proj.projectedTrails + ' <span>/ ' + resort.totalTrails + ' trails</span></span><span class="tag-est">EST</span></div>' +
-        '<div class="bar-track"><div class="bar-live" style="width:' + livePct + '%"></div><div class="bar-est" style="width:' + addPct + '%"></div></div>' +
-        '<div class="terrain-sub tabular">Now: ' + proj.liveTrails + ' · <span class="est-plus">+' + proj.addedTrails + ' est.</span> · ~' + proj.projectedLifts + '/' + resort.totalLifts + ' lifts</div>' +
+        '<div class="bar-track"><div class="bar-live" style="width:' + livePct + '%"></div>' + (addPct > 0 ? '<div class="bar-est" style="width:' + addPct + '%"></div>' : '') + '</div>' +
+        '<div class="terrain-sub tabular">Now: ' + proj.liveTrails + ' · ' + deltaHtml + ' · ~' + proj.projectedLifts + '/' + resort.totalLifts + ' lifts</div>' +
       '</div>'
     );
   }
@@ -1207,17 +1308,21 @@
     const maxSnow = Math.max(5, ...resort.days.map((d) => d.snow));
     const colW = 30;
     const totalW = colW * Math.max(1, DAYS.length);
+    const activeSparkDay =
+      state.expandedSlug === resort.slug && state.drawerDayIdx != null
+        ? state.drawerDayIdx
+        : state.dayIdx;
     let svgParts = '';
 
     for (let i = 0; i < DAYS.length; i++) {
       const d = resort.days[i] || { snow: 0, rain: 0 };
       const x = i * colW;
-      const isAct = i === state.dayIdx;
+      const isAct = i === activeSparkDay;
       const sH = d.snow > 0 ? Math.max(3, Math.round((d.snow / maxSnow) * 20)) : 0;
       const rH = d.rain >= 0.05 ? Math.max(3, Math.min(16, Math.round(d.rain * 38))) : 0;
 
-      svgParts += '<g class="spark-hit" data-spark-day="' + i + '">';
-      svgParts += '<title>' + escapeHtml(DAYS[i].full) + ': ' + d.snow + '" snow, ' + d.rain + '" rain</title>';
+      svgParts += '<g class="spark-hit" data-spark-slug="' + escapeHtml(resort.slug) + '" data-spark-day="' + i + '">';
+      svgParts += '<title>Inspect ' + escapeHtml(resort.name) + ' on ' + escapeHtml(DAYS[i].full) + ': ' + d.snow + '" snow, ' + d.rain + '" rain</title>';
       svgParts += '<rect class="spark-bg" x="' + (x + 1) + '" y="0" width="' + (colW - 2) + '" height="36" rx="3" fill="' + (isAct ? 'var(--accent-soft)' : 'transparent') + '" stroke="' + (isAct ? 'var(--accent)' : 'none') + '" stroke-width="1"/>';
 
       if (sH > 0) {
@@ -1243,7 +1348,7 @@
     );
   }
 
-  function buildDrawerSVG(resort) {
+  function buildDrawerSVG(resort, activeDayIdx) {
     const w = 315;
     const h = 76;
     const colW = w / Math.max(1, DAYS.length);
@@ -1252,11 +1357,13 @@
     for (let i = 0; i < DAYS.length; i++) {
       const d = resort.days[i] || { snow: 0, rain: 0, smHrs: 0 };
       const x = i * colW;
-      const act = i === state.dayIdx;
+      const act = i === activeDayIdx;
       const sH = d.snow > 0 ? Math.max(4, Math.round((d.snow / maxSnow) * 34)) : 0;
       const smH = d.smHrs > 0 ? Math.max(3, Math.round((d.smHrs / 24) * 34)) : 0;
 
-      parts += '<rect x="' + (x + 2) + '" y="2" width="' + (colW - 4) + '" height="70" rx="3" fill="' + (act ? 'var(--accent-soft)' : 'transparent') + '"/>';
+      parts += '<g class="spark-hit" data-drawer-day="' + i + '">';
+      parts += '<title>' + escapeHtml(DAYS[i].full) + ': ' + d.snow + '" snow, ' + d.smHrs + 'h snowmaking, ' + d.rain + '" rain</title>';
+      parts += '<rect class="spark-bg" x="' + (x + 2) + '" y="2" width="' + (colW - 4) + '" height="70" rx="3" fill="' + (act ? 'var(--accent-soft)' : 'transparent') + '" stroke="' + (act ? 'var(--accent)' : 'none') + '" stroke-width="1"/>';
       if (smH > 0) {
         parts += '<rect x="' + (x + 23) + '" y="' + (52 - smH) + '" width="8" height="' + smH + '" rx="1.5" fill="var(--slate-blue)" opacity="0.72"/>';
       }
@@ -1267,6 +1374,7 @@
         parts += '<circle cx="' + (x + 16) + '" cy="10" r="3" fill="var(--brick)"/>';
       }
       parts += '<text x="' + (x + colW / 2) + '" y="65" text-anchor="middle" font-size="9" font-weight="' + (act ? '800' : '600') + '" fill="' + (act ? 'var(--accent)' : 'var(--text-muted)') + '">' + escapeHtml(DAYS[i].dow) + '</text>';
+      parts += '</g>';
     }
     return (
       '<svg width="100%" height="76" viewBox="0 0 ' + w + ' ' + h + '" style="display:block;">' +
@@ -1276,7 +1384,12 @@
     );
   }
 
-  function buildBriefingHTML(ev, forceOpen) {
+  function buildBriefingHTML(rowEv, forceOpen) {
+    const inspectDayIdx =
+      !forceOpen && state.expandedSlug === rowEv.resort.slug && state.drawerDayIdx != null
+        ? state.drawerDayIdx
+        : rowEv.dayIdx;
+    const ev = inspectDayIdx === rowEv.dayIdx ? rowEv : evaluateResortDay(rowEv.resort, inspectDayIdx);
     const { resort, proj, gusts, sumHi, sumLo, baseHi, baseLo, score, sub, isStale, staleReason } = ev;
     const windPct = Math.min(100, Math.round((gusts / 60) * 100));
     const windColor = gusts >= 40 ? 'var(--brick)' : (gusts >= 32 ? 'var(--ochre)' : 'var(--pine)');
@@ -1307,14 +1420,46 @@
       ? sourceLabel + ' · ' + fmtTimestampShort(resort.terrainUpdatedAt)
       : sourceLabel;
 
+    // In-place 7-day selector inside the resort's drawer so inspecting days never shuffles the list
+    const dayTabsHTML = DAYS.map((d) => {
+      const lbl = d.idx === 0 ? 'Today' : d.dow + ' ' + d.shortDate;
+      const act = d.idx === inspectDayIdx ? ' active' : '';
+      return '<button type="button" class="drawer-day-tab tabular' + act + '" data-drawer-day="' + d.idx + '">' + escapeHtml(lbl) + '</button>';
+    }).join('');
+
+    const syncNoteHTML = (!forceOpen && inspectDayIdx !== state.dayIdx)
+      ? '<div class="drawer-sync-note">' +
+          '<span>Viewing ' + escapeHtml(DAYS[inspectDayIdx].dow + ' ' + DAYS[inspectDayIdx].shortDate) + ' here</span>' +
+          '<button type="button" class="drawer-sync-btn" data-sync-board-day="' + inspectDayIdx + '">Compare all on ' + escapeHtml(DAYS[inspectDayIdx].dow) + '</button>' +
+        '</div>'
+      : '';
+
+    const netDeltaText = proj.isProjection
+      ? (proj.addedTrails > 0
+          ? '<span class="est-plus">+' + proj.addedTrails + ' trails</span> (~' + proj.projectedTrails + '/' + resort.totalTrails + ')'
+          : (proj.closedTrails > 0
+              ? '<span class="est-minus">-' + proj.closedTrails + ' trails</span> (~' + proj.projectedTrails + '/' + resort.totalTrails + ')'
+              : 'Steady (~' + proj.projectedTrails + '/' + resort.totalTrails + ')'))
+      : (proj.liveTrails + ' / ' + resort.totalTrails + ' live');
+
+    const cal = (HEURISTIC_MODEL && HEURISTIC_MODEL.calibration_summary) || DEFAULT_HEURISTIC_MODEL.calibration_summary;
+    const calN = cal.transitions_n || 170;
+    const calMae = (cal.cv5_mae_trails && cal.cv5_mae_trails.v2_calibrated) || 7.8;
+
     return (
       '<div class="drawer' + (forceOpen ? ' force-open' : '') + '">' +
         (isStale
           ? '<div class="stale-alert">STALE DATA — ' + escapeHtml(staleReason || 'Last terrain scrape failed; retaining prior live counts.') + '</div>'
           : '') +
+        (!forceOpen
+          ? '<div class="drawer-day-bar">' +
+              '<div class="drawer-day-tabs" role="tablist" aria-label="Inspect ' + escapeHtml(resort.name) + ' by day">' + dayTabsHTML + '</div>' +
+              syncNoteHTML +
+            '</div>'
+          : '') +
         '<div class="drawer-grid">' +
           '<div class="brief-card">' +
-            '<div class="brief-head"><span>Morning briefing · ' + escapeHtml(DAYS[ev.dayIdx].full) + '</span><span class="tabular">' + escapeHtml(sourceMeta) + '</span></div>' +
+            '<div class="brief-head"><span>Morning briefing · ' + escapeHtml(DAYS[inspectDayIdx].full) + '</span><span class="tabular">' + escapeHtml(sourceMeta) + '</span></div>' +
             '<div class="stat-row tabular">' +
               '<div class="stat-box"><span class="stat-k">Summit (' + resort.summitElevM + ' m)</span><span class="stat-v">' + sumHi + '° / ' + sumLo + '°F</span></div>' +
               '<div class="stat-box"><span class="stat-k">Base area</span><span class="stat-v">' + baseHi + '° / ' + baseLo + '°F</span></div>' +
@@ -1326,7 +1471,7 @@
             '</div>' +
             '<div>' +
               '<div class="brief-head" style="margin-bottom:4px;"><span>7-day snow (blue) · snowmaking hrs (slate) · rain (dot)</span></div>' +
-              buildDrawerSVG(resort) +
+              buildDrawerSVG(resort, inspectDayIdx) +
             '</div>' +
             '<div>' +
               '<div class="brief-head" style="margin-bottom:6px;"><span>Key lifts</span></div>' +
@@ -1343,7 +1488,7 @@
 
           '<div style="display:flex; flex-direction:column; gap:12px;">' +
             '<div class="brief-card">' +
-              '<div class="brief-head"><span>Score breakdown (' + mode.label + ')</span><span class="tabular">' + (proj.isClosed && !proj.isPreSeason ? 'Closed' : score + ' / 100') + '</span></div>' +
+              '<div class="brief-head"><span>Score breakdown (' + mode.label + ' · ' + escapeHtml(DAYS[inspectDayIdx].dow) + ')</span><span class="tabular">' + (proj.isClosed && !proj.isPreSeason ? 'Closed' : score + ' / 100') + '</span></div>' +
               '<div class="sbars tabular">' +
                 '<div class="sbar-row"><span>Terrain (' + Math.round(w.terrain * 100) + '%)</span><div class="sbar-track"><div class="sbar-fill" style="width:' + sub.terrain + '%"></div></div><span>' + sub.terrain + '</span></div>' +
                 '<div class="sbar-row"><span>Snow (' + Math.round(w.snow * 100) + '%)</span><div class="sbar-track"><div class="sbar-fill" style="width:' + sub.snow + '%"></div></div><span>' + sub.snow + '</span></div>' +
@@ -1353,14 +1498,14 @@
             '</div>' +
 
             '<div class="brief-card" style="flex:1;">' +
-              '<div class="brief-head"><span>Terrain expansion estimate</span><span class="conf-pill ' + confCls + '">' + proj.confidence + ' conf</span></div>' +
+              '<div class="brief-head"><span>Terrain projection (' + escapeHtml(DAYS[inspectDayIdx].dow + ' ' + DAYS[inspectDayIdx].shortDate) + ')</span><span class="conf-pill ' + confCls + '">' + proj.confidence + ' conf</span></div>' +
               '<div class="stat-row tabular">' +
                 '<div class="stat-box"><span class="stat-k">Live baseline</span><span class="stat-v">' + proj.liveTrails + ' / ' + resort.totalTrails + ' trails</span></div>' +
-                '<div class="stat-box"><span class="stat-k">Cum. natural snow</span><span class="stat-v">' + proj.cumSnow + '&quot;</span></div>' +
-                '<div class="stat-box"><span class="stat-k">Wet-bulb &lt;27.5°F</span><span class="stat-v">' + proj.cumSmHrs + ' hrs</span></div>' +
-                '<div class="stat-box"><span class="stat-k">Ops factor</span><span class="stat-v">' + escapeHtml(proj.opsFactor) + '</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Projected count</span><span class="stat-v">' + netDeltaText + '</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Cum. snow · snowmaking</span><span class="stat-v">' + proj.cumSnow + '&quot; · ' + proj.cumSmHrs + 'h</span></div>' +
+                '<div class="stat-box"><span class="stat-k">Primary driver</span><span class="stat-v">' + escapeHtml(proj.driverNote || 'Steady ops') + '</span></div>' +
               '</div>' +
-              '<p style="margin:0; font-size:0.73rem; color:var(--text-secondary);">Day 0 shows live reported counts. Future trail &amp; lift counts are weather-based projections layered on top of today&rsquo;s live baseline.</p>' +
+              '<p style="margin:0; font-size:0.72rem; color:var(--text-secondary);">Models both weather openings (snowmaking + natural snow) and closures (summit wind holds + rain washout). Calibrated on ' + calN + ' Northeast transitions (2021–2026; 5-fold CV MAE ' + calMae + ' trails).</p>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -1658,11 +1803,6 @@
       });
     }
 
-    const refreshBtn = document.getElementById('refresh-btn');
-    if (refreshBtn) {
-      refreshBtn.addEventListener('click', () => refreshOpenMeteo());
-    }
-
     const geoBtn = document.getElementById('geo-btn');
     if (geoBtn) {
       geoBtn.addEventListener('click', () => requestBrowserLocation(false));
@@ -1720,6 +1860,7 @@
         const btn = e.target.closest('[data-day]');
         if (!btn) return;
         state.dayIdx = parseInt(btn.getAttribute('data-day'), 10) || 0;
+        state.drawerDayIdx = null;
         render();
       });
     }
@@ -1733,9 +1874,11 @@
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       if (e.key === 'ArrowRight') {
         state.dayIdx = (state.dayIdx + 1) % DAYS.length;
+        state.drawerDayIdx = null;
         render();
       } else if (e.key === 'ArrowLeft') {
         state.dayIdx = (state.dayIdx + DAYS.length - 1) % DAYS.length;
+        state.drawerDayIdx = null;
         render();
       }
     });
@@ -1757,6 +1900,7 @@
         const btn = e.target.closest('[data-view]');
         if (!btn) return;
         state.viewMode = btn.getAttribute('data-view');
+        state.drawerDayIdx = null;
         savePrefs();
         render();
       });
@@ -1779,16 +1923,50 @@
         const slug = target.getAttribute('data-hero-jump');
         const day = parseInt(target.getAttribute('data-hero-day'), 10);
         if (!isNaN(day)) state.dayIdx = day;
+        state.drawerDayIdx = null;
         state.expandedSlug = slug;
         render();
       });
     }
 
     const handleBoardClick = (e) => {
+      // Clicking a day bar on a resort's sparkline inspects that day IN PLACE for that resort
+      // without changing global dayIdx or re-sorting/swapping tiles out from under the cursor.
       const spark = e.target.closest('[data-spark-day]');
       if (spark) {
         e.stopPropagation();
-        state.dayIdx = parseInt(spark.getAttribute('data-spark-day'), 10) || 0;
+        const day = parseInt(spark.getAttribute('data-spark-day'), 10) || 0;
+        const slug = spark.getAttribute('data-spark-slug');
+        if (slug) {
+          state.expandedSlug = slug;
+          state.drawerDayIdx = day;
+        }
+        render();
+        return;
+      }
+
+      // Clicking a day tab or chart bar inside a resort's expanded drawer switches days in place
+      const dDay = e.target.closest('[data-drawer-day]');
+      if (dDay) {
+        e.stopPropagation();
+        const day = parseInt(dDay.getAttribute('data-drawer-day'), 10) || 0;
+        if (state.viewMode === 'matrix') {
+          state.dayIdx = day;
+          state.drawerDayIdx = null;
+        } else {
+          state.drawerDayIdx = day;
+        }
+        render();
+        return;
+      }
+
+      // Deliberate button to sync the whole ranked board to the drawer's inspected day
+      const syncBtn = e.target.closest('[data-sync-board-day]');
+      if (syncBtn) {
+        e.stopPropagation();
+        const day = parseInt(syncBtn.getAttribute('data-sync-board-day'), 10) || 0;
+        state.dayIdx = day;
+        state.drawerDayIdx = null;
         render();
         return;
       }
@@ -1797,12 +1975,14 @@
       if (mCell) {
         state.expandedSlug = mCell.getAttribute('data-matrix-slug');
         state.dayIdx = parseInt(mCell.getAttribute('data-matrix-day'), 10) || 0;
+        state.drawerDayIdx = null;
         render();
         return;
       }
 
       if (e.target.closest('[data-close-matrix-brief]')) {
         state.expandedSlug = null;
+        state.drawerDayIdx = null;
         render();
         return;
       }
@@ -1811,6 +1991,7 @@
       if (row) {
         const slug = row.getAttribute('data-toggle-row');
         state.expandedSlug = state.expandedSlug === slug ? null : slug;
+        state.drawerDayIdx = null;
         render();
       }
     };
@@ -1834,7 +2015,7 @@
         const btn = e.target.closest('[data-season]');
         if (!btn) return;
         state.previewMode = btn.getAttribute('data-season');
-        updateWeatherPill(false);
+        updateWeatherPill();
         render();
       });
     }
@@ -1845,15 +2026,26 @@
         Object.assign(state, DEFAULT_PREFS);
         state.driveCache = {};
         state.dayIdx = 0;
+        state.drawerDayIdx = null;
         state.expandedSlug = null;
         state.previewMode = 'auto';
         try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) {}
-        updateWeatherPill(false);
+        updateWeatherPill();
         render();
         ensureOsrmDriveTimes();
         showToast('Preferences reset to defaults.');
       });
     }
+
+    // Automatically re-check conditions.json when returning to a tab left open > 30 min
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (DATA_META.generatedAt) updateWeatherPill();
+        if (DATA_META.lastFetchedMs && Date.now() - DATA_META.lastFetchedMs > AUTO_RECHECK_MS) {
+          loadConditionsJson(true);
+        }
+      }
+    });
   }
 
   /* =========================================================================
@@ -1863,8 +2055,8 @@
   applyTheme();
   bindEvents();
   renderControls();
-  loadConditionsJson();
+  loadConditionsJson(false);
   setInterval(() => {
-    if (DATA_META.generatedAt) updateWeatherPill(false);
+    if (DATA_META.generatedAt) updateWeatherPill();
   }, 60000);
 })();
