@@ -82,8 +82,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/conditions.json
+          if [ -f data/history.jsonl ]; then
+            git add data/history.jsonl
+          fi
           if git diff --cached --quiet; then
-            echo "No changes to data/conditions.json"
+            echo "No changes to ski data"
             exit 0
           fi
           git commit -m "chore(data): update ski conditions"

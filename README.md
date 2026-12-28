@@ -19,9 +19,9 @@ I wanted one fast page I could open over coffee (or on my phone — *Share → A
 - **Drive window & 7-day strip right at the top:** Set your **Max drive** slider (1.5h – 6h) right at the top of the page alongside the 7-day selector. Each day shows incoming snow or rain at a glance and marks the best day of the week (`Best`) within your driving range.
 - **Best picks for your range:** Right underneath the dates, see the top pick for the day you selected alongside the best overall mountain-and-day window anywhere in the next 7 days inside your drive limit.
 - **Automatic browser location:** Uses your browser's location automatically if allowed, or click the crosshair button anytime (or click the location chip to type any US city or ZIP code).
-- **Honest `LIVE` vs. `EST` terrain counts:** Today (Day 0) shows exact live reported trails and lifts. Future days (Days 1–6) keep today's live count as a solid bar and add a diagonal-striped estimate (`EST`) based on incoming snowfall, cold wet-bulb snowmaking hours (under 27.5°F), and weekend/holiday operations.
+- **Honest `LIVE` vs. `EST` trail openings & weather closures:** Today (Day 0) shows exact live reported trails and lifts. Future days (Days 1–6) use a bidirectional model calibrated on 170 real Northeast resort transitions (2021–2026) that projects both **openings** (blue stripes from snowmaking + natural snow) and **weather closures / wind holds** (brick stripes from summit gusts and rain washout).
 - **Three sorting priorities:** Flip between **Closer** (quick half-day under 2 hours), **Balanced**, and **Chase Snow** (heavily favors fresh snow and relaxes the drive-time penalty).
-- **Morning briefing drawer:** Click any resort row (or any cell in the matrix) for summit vs. base temperatures, a summit wind-gust meter with a 38 mph wind-hold risk marker, a 7-day snow / snowmaking / rain chart, key lifts, the exact score breakdown, and direct links to official mountain reports and live webcams.
+- **In-place morning briefing drawer:** Click any resort row — or click any day bar inside a resort's 7-day sparkline — to inspect that mountain across all 7 days right in place without reshuffling the list underneath you. Shows summit vs. base temps, wind-hold risk meter, 7-day snow / snowmaking / rain chart, key lifts, score breakdown, and links to official reports and live webcams.
 - **7-Day Matrix view:** Switch from **Ranked List** to **7-Day Matrix** to scan all 16 mountains across all 7 days as a single color-coded grid, grouped by your drive limit.
 - **Condition badges:** Flags `Wind Risk` (gusts ≥ 38 mph), `Fresh Snow` (≥ 3 in.), `Rain/Mix` (≥ 0.15 in.), and `Refreeze` (checks the prior day too, so you know when yesterday's rain or warm afternoon froze solid overnight). If a resort's live feed ever fails to update, it is marked `STALE` rather than hiding the problem.
 - **Light & dark themes, zero tracking:** Preferences and cached drive times stay in your browser's local storage (`skiweek_prefs`). No cookies, no logins, no analytics.
@@ -70,7 +70,7 @@ Covers all **16 Epic Northeast resorts** (Vermont, New Hampshire, New York, and 
 
 ## Seasonal behavior
 
-- **Ski season (Nov 1 – Apr 30):** Data refreshes and publishes automatically four times a day (5:45 AM, 8:15 AM, 12:15 PM, and 8:15 PM ET). You can also click **Refresh** in the top bar anytime to pull the latest summit forecast straight from Open-Meteo.
+- **Ski season (Nov 1 – Apr 30):** Trails, lifts, and summit forecasts refresh and publish together automatically four times a day (5:45 AM, 8:15 AM, 12:15 PM, and 8:15 PM ET), with the exact last refresh timestamp shown in both the header and footer.
 - **Pre-Season Snowmaking Watch (November):** Before lifts spin (when all resorts report 0 open trails), Ski Week switches automatically to rank mountains by 7-day snowmaking hours + natural snow so you can see who is getting ready to open first.
 - **Off-Season Archive (May 1 – Oct 31):** Scheduled updates pause over the summer, and the app automatically shows an Archive Mode banner whenever the snapshot is over 48 hours old.
 
