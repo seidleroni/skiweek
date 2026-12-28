@@ -413,21 +413,10 @@
       }
     };
 
-    // Prefer high accuracy (Wi-Fi/GPS) first so suburbs resolve accurately; fall back to coarse if needed
     navigator.geolocation.getCurrentPosition(
       onSuccess,
-      (err) => {
-        if (err && err.code === 1) {
-          onFinalError(err);
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          onSuccess,
-          onFinalError,
-          { enableHighAccuracy: false, timeout: 6500, maximumAge: 300000 }
-        );
-      },
-      { enableHighAccuracy: true, timeout: 7000, maximumAge: 120000 }
+      onFinalError,
+      { enableHighAccuracy: false, timeout: 6500, maximumAge: 600000 }
     );
   }
 
