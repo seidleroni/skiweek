@@ -89,27 +89,36 @@ jobs:
           git commit -m "chore(data): update ski conditions"
           git push
 
-  deploy:
+  build:
     needs: update
     if: always() && (github.event_name == 'push' || needs.update.outputs.should_deploy == 'true') && needs.update.result != 'failure'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact_id }}
     steps:
       - name: Checkout latest master
         uses: actions/checkout@v4
         with:
           ref: master
 
-      - name: Configure Pages
+      - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Upload static site artifact
+        id: upload
         uses: actions/upload-pages-artifact@v3
         with:
           path: "."
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_id: ${{ needs.build.outputs.artifact_id }}
