@@ -1,0 +1,85 @@
+name: Update Ski Conditions
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Active ski season: Nov 1 - Apr 30
+    # Target times in America/New_York: 5:45 AM, 8:15 AM, 12:15 PM, 8:15 PM
+    # EST (UTC-5): 10:45, 13:15, 17:15, 01:15 UTC
+    - cron: "45 10 * 11,12,1,2,3 *"
+    - cron: "15 13 * 11,12,1,2,3 *"
+    - cron: "15 17 * 11,12,1,2,3 *"
+    - cron: "15 1 * 11,12,1,2,3 *"
+    # EDT (UTC-4): 09:45, 12:15, 16:15, 00:15 UTC (March DST transition + April)
+    - cron: "45 9 * 3,4 *"
+    - cron: "15 12 * 3,4 *"
+    - cron: "15 16 * 3,4 *"
+    - cron: "15 0 * 3,4 *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-ski-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check America/New_York season and DST schedule window
+        id: schedule_gate
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import os
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+
+          now = datetime.now(ZoneInfo("America/New_York"))
+          # Active season: Nov 1 - Apr 30
+          in_season = now.month >= 11 or now.month <= 4
+          # Allow scheduled runs near 05:45, 08:15, 12:15, 20:15 America/New_York
+          # (prevents duplicate EST/EDT triggers during March DST transition)
+          target_minutes = [5 * 60 + 45, 8 * 60 + 15, 12 * 60 + 15, 20 * 60 + 15]
+          cur_min = now.hour * 60 + now.minute
+          near_slot = any(
+              min(abs(cur_min - t), 1440 - abs(cur_min - t)) <= 40
+              for t in target_minutes
+          )
+          should_run = in_season and near_slot
+          print(f"ET now={now.isoformat()} in_season={in_season} near_slot={near_slot} -> should_run={should_run}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"should_run={'true' if should_run else 'false'}\n")
+          PY
+
+      - name: Checkout repository
+        if: steps.schedule_gate.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        if: steps.schedule_gate.outputs.should_run == 'true'
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch ski conditions
+        if: steps.schedule_gate.outputs.should_run == 'true'
+        run: uv run scripts/fetch_conditions.py
+
+      - name: Commit and push updated conditions
+        if: steps.schedule_gate.outputs.should_run == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/conditions.json
+          if git diff --cached --quiet; then
+            echo "No changes to data/conditions.json"
+            exit 0
+          fi
+          git commit -m "chore(data): update ski conditions"
+          git push

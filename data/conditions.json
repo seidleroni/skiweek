@@ -1,0 +1,1044 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-28T13:18:28Z",
+  "timezone": "America/New_York",
+  "weather_source": "open-meteo",
+  "season_mode": "active",
+  "default_origin": {
+    "label": "Newton Centre, MA",
+    "lat": 42.3293,
+    "lon": -71.1924
+  },
+  "pass_restrictions": {
+    "epic_northeast_midweek_2026_27": {
+      "label": "Epic Northeast Midweek (2026/27)",
+      "restricted_weekdays": [
+        "Sat",
+        "Sun"
+      ],
+      "restricted_dates": [
+        "2026-11-27",
+        "2026-12-25",
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31",
+        "2027-01-18",
+        "2027-02-15"
+      ],
+      "resorts": [
+        "stowe",
+        "okemo",
+        "mount-snow",
+        "mount-sunapee"
+      ]
+    }
+  },
+  "days": [
+    "2026-12-28",
+    "2026-12-29",
+    "2026-12-30",
+    "2026-12-31",
+    "2027-01-01",
+    "2027-01-02",
+    "2027-01-03"
+  ],
+  "resorts": [
+    {
+      "slug": "mount-sunapee",
+      "name": "Mount Sunapee",
+      "state": "NH",
+      "pass": "epic",
+      "lat": 43.3306,
+      "lon": -72.0801,
+      "summit_elevation_m": 836,
+      "vertical_ft": 1500,
+      "domain": "mountsunapee.com",
+      "webcam_url": "https://www.mountsunapee.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.mountsunapee.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 8,
+      "newton_drive_min": 105,
+      "open_status": "open",
+      "trails_open": 9,
+      "trails_total": 67,
+      "lifts_open": 3,
+      "lifts_total": 8,
+      "key_lifts": [
+        {
+          "name": "Sunapee Express",
+          "status": "open"
+        },
+        {
+          "name": "Sunbowl Quad",
+          "status": "open"
+        },
+        {
+          "name": "North Peak Triple",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 12,
+      "snow_summit_in": 24,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 0.5,
+          "rain_in": 1.43,
+          "summit_high_f": 34,
+          "summit_low_f": 28,
+          "base_high_f": 39,
+          "base_low_f": 32,
+          "wind_gusts_mph": 65,
+          "weather_code": 73,
+          "snowmaking_hours": 6,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 0.0,
+          "rain_in": 0.44,
+          "summit_high_f": 34,
+          "summit_low_f": 22,
+          "base_high_f": 39,
+          "base_low_f": 26,
+          "wind_gusts_mph": 54,
+          "weather_code": 63,
+          "snowmaking_hours": 6,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 0.1,
+          "rain_in": 0.0,
+          "summit_high_f": 26,
+          "summit_low_f": 18,
+          "base_high_f": 31,
+          "base_low_f": 22,
+          "wind_gusts_mph": 34,
+          "weather_code": 71,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 29,
+          "summit_low_f": 17,
+          "base_high_f": 34,
+          "base_low_f": 21,
+          "wind_gusts_mph": 34,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 32,
+          "summit_low_f": 19,
+          "base_high_f": 37,
+          "base_low_f": 23,
+          "wind_gusts_mph": 9,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 0.7,
+          "rain_in": 0.0,
+          "summit_high_f": 28,
+          "summit_low_f": 17,
+          "base_high_f": 33,
+          "base_low_f": 21,
+          "wind_gusts_mph": 26,
+          "weather_code": 73,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 25,
+          "summit_low_f": 17,
+          "base_high_f": 30,
+          "base_low_f": 21,
+          "wind_gusts_mph": 32,
+          "weather_code": 1,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "slug": "crotched",
+      "name": "Crotched Mountain",
+      "state": "NH",
+      "pass": "epic",
+      "lat": 43.0056,
+      "lon": -71.8737,
+      "summit_elevation_m": 630,
+      "vertical_ft": 1016,
+      "domain": "crotchedmtn.com",
+      "webcam_url": "https://www.crotchedmtn.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.crotchedmtn.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 8,
+      "newton_drive_min": 85,
+      "open_status": "open",
+      "trails_open": 4,
+      "trails_total": 24,
+      "lifts_open": 2,
+      "lifts_total": 5,
+      "key_lifts": [
+        {
+          "name": "Rocket High-Speed Quad",
+          "status": "open"
+        },
+        {
+          "name": "Valley Quad",
+          "status": "open"
+        },
+        {
+          "name": "West Chair",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 6,
+      "snow_summit_in": 6,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 0.0,
+          "rain_in": 2.68,
+          "summit_high_f": 39,
+          "summit_low_f": 30,
+          "base_high_f": 42,
+          "base_low_f": 32,
+          "wind_gusts_mph": 59,
+          "weather_code": 65,
+          "snowmaking_hours": 5,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 0.0,
+          "rain_in": 0.89,
+          "summit_high_f": 39,
+          "summit_low_f": 27,
+          "base_high_f": 42,
+          "base_low_f": 29,
+          "wind_gusts_mph": 36,
+          "weather_code": 65,
+          "snowmaking_hours": 1,
+          "badges": [
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 30,
+          "summit_low_f": 23,
+          "base_high_f": 33,
+          "base_low_f": 25,
+          "wind_gusts_mph": 30,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 35,
+          "summit_low_f": 23,
+          "base_high_f": 38,
+          "base_low_f": 25,
+          "wind_gusts_mph": 31,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 37,
+          "summit_low_f": 25,
+          "base_high_f": 40,
+          "base_low_f": 27,
+          "wind_gusts_mph": 17,
+          "weather_code": 3,
+          "snowmaking_hours": 19,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 0.6,
+          "rain_in": 0.01,
+          "summit_high_f": 30,
+          "summit_low_f": 21,
+          "base_high_f": 33,
+          "base_low_f": 23,
+          "wind_gusts_mph": 20,
+          "weather_code": 73,
+          "snowmaking_hours": 20,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 30,
+          "summit_low_f": 20,
+          "base_high_f": 33,
+          "base_low_f": 22,
+          "wind_gusts_mph": 26,
+          "weather_code": 0,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "slug": "mount-snow",
+      "name": "Mount Snow",
+      "state": "VT",
+      "pass": "epic",
+      "lat": 42.9602,
+      "lon": -72.9204,
+      "summit_elevation_m": 1097,
+      "vertical_ft": 1700,
+      "domain": "mountsnow.com",
+      "webcam_url": "https://www.mountsnow.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.mountsnow.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 9,
+      "newton_drive_min": 140,
+      "open_status": "open",
+      "trails_open": 10,
+      "trails_total": 86,
+      "lifts_open": 9,
+      "lifts_total": 18,
+      "key_lifts": [
+        {
+          "name": "Bluebird Express",
+          "status": "open"
+        },
+        {
+          "name": "Grand Summit Express",
+          "status": "open"
+        },
+        {
+          "name": "Nitro Express",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 18,
+      "snow_summit_in": 18,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 12.0,
+          "rain_in": 0.38,
+          "summit_high_f": 30,
+          "summit_low_f": 27,
+          "base_high_f": 35,
+          "base_low_f": 31,
+          "wind_gusts_mph": 64,
+          "weather_code": 75,
+          "snowmaking_hours": 11,
+          "badges": [
+            "Wind Risk",
+            "Fresh Snow",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 2.7,
+          "rain_in": 0.22,
+          "summit_high_f": 30,
+          "summit_low_f": 20,
+          "base_high_f": 35,
+          "base_low_f": 24,
+          "wind_gusts_mph": 38,
+          "weather_code": 75,
+          "snowmaking_hours": 11,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 22,
+          "summit_low_f": 9,
+          "base_high_f": 27,
+          "base_low_f": 13,
+          "wind_gusts_mph": 30,
+          "weather_code": 45,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 25,
+          "summit_low_f": 9,
+          "base_high_f": 30,
+          "base_low_f": 13,
+          "wind_gusts_mph": 14,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 29,
+          "summit_low_f": 16,
+          "base_high_f": 34,
+          "base_low_f": 20,
+          "wind_gusts_mph": 14,
+          "weather_code": 51,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 1.3,
+          "rain_in": 0.0,
+          "summit_high_f": 26,
+          "summit_low_f": 8,
+          "base_high_f": 31,
+          "base_low_f": 12,
+          "wind_gusts_mph": 12,
+          "weather_code": 85,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 22,
+          "summit_low_f": 8,
+          "base_high_f": 27,
+          "base_low_f": 12,
+          "wind_gusts_mph": 9,
+          "weather_code": 45,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "slug": "okemo",
+      "name": "Okemo Mountain Resort",
+      "state": "VT",
+      "pass": "epic",
+      "lat": 43.4018,
+      "lon": -72.717,
+      "summit_elevation_m": 1019,
+      "vertical_ft": 2200,
+      "domain": "okemo.com",
+      "webcam_url": "https://www.okemo.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.okemo.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 10,
+      "newton_drive_min": 150,
+      "open_status": "open",
+      "trails_open": 28,
+      "trails_total": 121,
+      "lifts_open": 11,
+      "lifts_total": 21,
+      "key_lifts": [
+        {
+          "name": "Sunburst Six",
+          "status": "open"
+        },
+        {
+          "name": "Quantum Six",
+          "status": "open"
+        },
+        {
+          "name": "Jackson Gore Express",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 10,
+      "snow_summit_in": 14,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 3.0,
+          "rain_in": 0.76,
+          "summit_high_f": 31,
+          "summit_low_f": 28,
+          "base_high_f": 38,
+          "base_low_f": 33,
+          "wind_gusts_mph": 57,
+          "weather_code": 75,
+          "snowmaking_hours": 10,
+          "badges": [
+            "Wind Risk",
+            "Fresh Snow",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 0.4,
+          "rain_in": 0.17,
+          "summit_high_f": 30,
+          "summit_low_f": 17,
+          "base_high_f": 37,
+          "base_low_f": 22,
+          "wind_gusts_mph": 49,
+          "weather_code": 73,
+          "snowmaking_hours": 13,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 0.7,
+          "rain_in": 0.0,
+          "summit_high_f": 20,
+          "summit_low_f": 8,
+          "base_high_f": 27,
+          "base_low_f": 13,
+          "wind_gusts_mph": 29,
+          "weather_code": 73,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 24,
+          "summit_low_f": 8,
+          "base_high_f": 31,
+          "base_low_f": 13,
+          "wind_gusts_mph": 12,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.1,
+          "rain_in": 0.0,
+          "summit_high_f": 28,
+          "summit_low_f": 12,
+          "base_high_f": 35,
+          "base_low_f": 17,
+          "wind_gusts_mph": 5,
+          "weather_code": 71,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 0.9,
+          "rain_in": 0.0,
+          "summit_high_f": 25,
+          "summit_low_f": 9,
+          "base_high_f": 32,
+          "base_low_f": 14,
+          "wind_gusts_mph": 12,
+          "weather_code": 73,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 20,
+          "summit_low_f": 8,
+          "base_high_f": 27,
+          "base_low_f": 13,
+          "wind_gusts_mph": 13,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "slug": "attitash",
+      "name": "Attitash Mountain Resort",
+      "state": "NH",
+      "pass": "epic",
+      "lat": 44.0828,
+      "lon": -71.2294,
+      "summit_elevation_m": 716,
+      "vertical_ft": 1750,
+      "domain": "attitash.com",
+      "webcam_url": "https://www.attitash.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.attitash.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 7,
+      "newton_drive_min": 160,
+      "open_status": "open",
+      "trails_open": 5,
+      "trails_total": 73,
+      "lifts_open": 3,
+      "lifts_total": 8,
+      "key_lifts": [
+        {
+          "name": "Mountaineer Express",
+          "status": "open"
+        },
+        {
+          "name": "Flying Bear Express",
+          "status": "open"
+        },
+        {
+          "name": "Abenaki Quad",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 36,
+      "snow_summit_in": 36,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 0.9,
+          "rain_in": 1.57,
+          "summit_high_f": 32,
+          "summit_low_f": 28,
+          "base_high_f": 38,
+          "base_low_f": 32,
+          "wind_gusts_mph": 53,
+          "weather_code": 75,
+          "snowmaking_hours": 5,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 0.0,
+          "rain_in": 0.95,
+          "summit_high_f": 37,
+          "summit_low_f": 27,
+          "base_high_f": 43,
+          "base_low_f": 31,
+          "wind_gusts_mph": 46,
+          "weather_code": 71,
+          "snowmaking_hours": 3,
+          "badges": [
+            "Wind Risk",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 26,
+          "summit_low_f": 18,
+          "base_high_f": 32,
+          "base_low_f": 22,
+          "wind_gusts_mph": 17,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 27,
+          "summit_low_f": 16,
+          "base_high_f": 33,
+          "base_low_f": 20,
+          "wind_gusts_mph": 13,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 33,
+          "summit_low_f": 20,
+          "base_high_f": 39,
+          "base_low_f": 24,
+          "wind_gusts_mph": 8,
+          "weather_code": 3,
+          "snowmaking_hours": 20,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 30,
+          "summit_low_f": 19,
+          "base_high_f": 36,
+          "base_low_f": 23,
+          "wind_gusts_mph": 10,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 26,
+          "summit_low_f": 16,
+          "base_high_f": 32,
+          "base_low_f": 20,
+          "wind_gusts_mph": 14,
+          "weather_code": 0,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "slug": "wildcat",
+      "name": "Wildcat Mountain",
+      "state": "NH",
+      "pass": "epic",
+      "lat": 44.2639,
+      "lon": -71.2392,
+      "summit_elevation_m": 1238,
+      "vertical_ft": 2112,
+      "domain": "skiwildcat.com",
+      "webcam_url": "https://www.skiwildcat.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.skiwildcat.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 6,
+      "newton_drive_min": 175,
+      "open_status": "open",
+      "trails_open": 6,
+      "trails_total": 48,
+      "lifts_open": 2,
+      "lifts_total": 5,
+      "key_lifts": [
+        {
+          "name": "Wildcat Express",
+          "status": "open"
+        },
+        {
+          "name": "Tomcat Triple",
+          "status": "open"
+        },
+        {
+          "name": "Snowcat Triple",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 12,
+      "snow_summit_in": 12,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 15.2,
+          "rain_in": 0.01,
+          "summit_high_f": 29,
+          "summit_low_f": 25,
+          "base_high_f": 36,
+          "base_low_f": 30,
+          "wind_gusts_mph": 55,
+          "weather_code": 75,
+          "snowmaking_hours": 21,
+          "badges": [
+            "Wind Risk",
+            "Fresh Snow"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 6.2,
+          "rain_in": 0.3,
+          "summit_high_f": 30,
+          "summit_low_f": 20,
+          "base_high_f": 37,
+          "base_low_f": 25,
+          "wind_gusts_mph": 49,
+          "weather_code": 75,
+          "snowmaking_hours": 13,
+          "badges": [
+            "Wind Risk",
+            "Fresh Snow",
+            "Rain/Mix"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 0.5,
+          "rain_in": 0.0,
+          "summit_high_f": 19,
+          "summit_low_f": 11,
+          "base_high_f": 26,
+          "base_low_f": 16,
+          "wind_gusts_mph": 19,
+          "weather_code": 71,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Refreeze"
+          ]
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 19,
+          "summit_low_f": 8,
+          "base_high_f": 26,
+          "base_low_f": 13,
+          "wind_gusts_mph": 17,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 26,
+          "summit_low_f": 11,
+          "base_high_f": 33,
+          "base_low_f": 16,
+          "wind_gusts_mph": 8,
+          "weather_code": 71,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 0.3,
+          "rain_in": 0.0,
+          "summit_high_f": 23,
+          "summit_low_f": 10,
+          "base_high_f": 30,
+          "base_low_f": 15,
+          "wind_gusts_mph": 9,
+          "weather_code": 71,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 18,
+          "summit_low_f": 6,
+          "base_high_f": 25,
+          "base_low_f": 11,
+          "wind_gusts_mph": 14,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    },
+    {
+      "slug": "stowe",
+      "name": "Stowe Mountain Resort",
+      "state": "VT",
+      "pass": "epic",
+      "lat": 44.5303,
+      "lon": -72.7814,
+      "summit_elevation_m": 1116,
+      "vertical_ft": 2360,
+      "domain": "stowe.com",
+      "webcam_url": "https://www.stowe.com/the-mountain/mountain-conditions/mountain-cams.aspx",
+      "terrain_url": "https://www.stowe.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx",
+      "snowmaking_cap": 9,
+      "newton_drive_min": 205,
+      "open_status": "open",
+      "trails_open": 24,
+      "trails_total": 126,
+      "lifts_open": 10,
+      "lifts_total": 12,
+      "key_lifts": [
+        {
+          "name": "FourRunner Quad",
+          "status": "open"
+        },
+        {
+          "name": "Over Easy Gondola",
+          "status": "open"
+        },
+        {
+          "name": "Sensation Quad",
+          "status": "open"
+        }
+      ],
+      "snow_base_in": 8,
+      "snow_summit_in": 20,
+      "terrain_source": "onthesnow",
+      "terrain_updated_at": "2026-12-28T13:18:28Z",
+      "vail_status": "fallback (Vail Akamai/bot challenge or system error page)",
+      "stale": false,
+      "stale_reason": null,
+      "forecast": [
+        {
+          "date": "2026-12-28",
+          "snowfall_in": 5.4,
+          "rain_in": 0.08,
+          "summit_high_f": 30,
+          "summit_low_f": 27,
+          "base_high_f": 38,
+          "base_low_f": 33,
+          "wind_gusts_mph": 56,
+          "weather_code": 75,
+          "snowmaking_hours": 14,
+          "badges": [
+            "Wind Risk",
+            "Fresh Snow"
+          ]
+        },
+        {
+          "date": "2026-12-29",
+          "snowfall_in": 3.4,
+          "rain_in": 0.03,
+          "summit_high_f": 28,
+          "summit_low_f": 16,
+          "base_high_f": 36,
+          "base_low_f": 22,
+          "wind_gusts_mph": 53,
+          "weather_code": 75,
+          "snowmaking_hours": 24,
+          "badges": [
+            "Wind Risk",
+            "Fresh Snow"
+          ]
+        },
+        {
+          "date": "2026-12-30",
+          "snowfall_in": 2.6,
+          "rain_in": 0.0,
+          "summit_high_f": 18,
+          "summit_low_f": 4,
+          "base_high_f": 26,
+          "base_low_f": 10,
+          "wind_gusts_mph": 20,
+          "weather_code": 85,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2026-12-31",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 20,
+          "summit_low_f": 4,
+          "base_high_f": 28,
+          "base_low_f": 10,
+          "wind_gusts_mph": 7,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-01",
+          "snowfall_in": 0.4,
+          "rain_in": 0.0,
+          "summit_high_f": 24,
+          "summit_low_f": 6,
+          "base_high_f": 32,
+          "base_low_f": 12,
+          "wind_gusts_mph": 4,
+          "weather_code": 73,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-02",
+          "snowfall_in": 0.5,
+          "rain_in": 0.0,
+          "summit_high_f": 21,
+          "summit_low_f": 3,
+          "base_high_f": 29,
+          "base_low_f": 9,
+          "wind_gusts_mph": 9,
+          "weather_code": 71,
+          "snowmaking_hours": 24,
+          "badges": []
+        },
+        {
+          "date": "2027-01-03",
+          "snowfall_in": 0.0,
+          "rain_in": 0.0,
+          "summit_high_f": 16,
+          "summit_low_f": 0,
+          "base_high_f": 24,
+          "base_low_f": 6,
+          "wind_gusts_mph": 8,
+          "weather_code": 3,
+          "snowmaking_hours": 24,
+          "badges": []
+        }
+      ]
+    }
+  ]
+}
