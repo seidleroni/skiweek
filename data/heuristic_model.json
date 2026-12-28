@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "model_version": "v2-empirical-bidirectional",
+  "calibrated_at": "2026-12-28T15:55:21Z",
+  "calibration_summary": {
+    "transitions_n": 170,
+    "openings_n": 93,
+    "closures_n": 31,
+    "flat_n": 46,
+    "resorts_covered": 8,
+    "resort_slugs": [
+      "attitash",
+      "crotched",
+      "hunter",
+      "mount-snow",
+      "mount-sunapee",
+      "okemo",
+      "stowe",
+      "wildcat"
+    ],
+    "date_range": [
+      "2021-11-28",
+      "2026-04-02"
+    ],
+    "sources": [
+      "Wayback Machine archives of OnTheSnow regional ski reports (2021-2026)",
+      "Wayback Machine archives of Stowe FR.TerrainStatusFeed (2021-2026)",
+      "Open-Meteo Historical Weather Archive (summit-elevation downscaled)"
+    ],
+    "cv5_mae_trails": {
+      "persistence": 9.01,
+      "v1_open_only": 14.49,
+      "v2_calibrated": 7.71
+    },
+    "cv5_closure_mae_trails": {
+      "v1_open_only": 29.81,
+      "v2_calibrated": 12.35
+    }
+  },
+  "weights": {
+    "snowmaking_per_24h_cap": 0.0198,
+    "natural_snow_per_10in": 0.1463,
+    "wknd_holiday_ramp": 0.0,
+    "wind_hold_excess_20mph": -0.1925,
+    "rain_washout_per_in": -0.2557,
+    "thaw_melt_per_20deg_days": -0.005,
+    "refreeze_hold": -0.005,
+    "midweek_pullback": 0.0
+  }
+}

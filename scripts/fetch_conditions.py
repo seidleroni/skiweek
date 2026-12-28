@@ -681,8 +681,61 @@ def run_pipeline(
         output_path.write_text(
             json.dumps(document, indent=2) + "\n", encoding="utf-8"
         )
+        append_daily_history(document, output_path.parent / "history.jsonl")
 
     return document
+
+
+def append_daily_history(document: dict[str, Any], history_path: Path) -> int:
+    """Upsert today's non-stale resort trail+weather snapshot into history.jsonl."""
+    days = document.get("days") or []
+    if not days:
+        return 0
+    obs_date = days[0]
+
+    existing: dict[tuple[str, str], dict[str, Any]] = {}
+    if history_path.exists():
+        for line in history_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+                if row.get("date") and row.get("slug"):
+                    existing[(row["date"], row["slug"])] = row
+            except json.JSONDecodeError:
+                continue
+
+    updated = 0
+    for r in document.get("resorts", []):
+        if r.get("stale") or not r.get("forecast"):
+            continue
+        d0 = r["forecast"][0]
+        row = {
+            "date": obs_date,
+            "slug": r["slug"],
+            "trails_open": int(r["trails_open"]),
+            "trails_total": int(r["trails_total"]),
+            "lifts_open": int(r["lifts_open"]),
+            "lifts_total": int(r["lifts_total"]),
+            "terrain_source": r.get("terrain_source"),
+            "snowfall_in": d0.get("snowfall_in", 0.0),
+            "rain_in": d0.get("rain_in", 0.0),
+            "summit_high_f": d0.get("summit_high_f"),
+            "summit_low_f": d0.get("summit_low_f"),
+            "wind_gusts_mph": d0.get("wind_gusts_mph"),
+            "snowmaking_hours": d0.get("snowmaking_hours", 0),
+        }
+        existing[(obs_date, r["slug"])] = row
+        updated += 1
+
+    if updated > 0:
+        ordered = [existing[k] for k in sorted(existing.keys())]
+        history_path.write_text(
+            "\n".join(json.dumps(row, separators=(",", ":")) for row in ordered) + "\n",
+            encoding="utf-8",
+        )
+    return updated
 
 
 def main(argv: list[str] | None = None) -> int:

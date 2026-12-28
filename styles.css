@@ -733,6 +733,10 @@ input[type="range"] {
   background: repeating-linear-gradient(-45deg, var(--stripe-a), var(--stripe-a) 3px, var(--stripe-b) 3px, var(--stripe-b) 6px);
   border: 1px solid var(--accent-border);
 }
+.sw-close {
+  background: repeating-linear-gradient(-45deg, var(--brick), var(--brick) 3px, var(--brick-soft) 3px, var(--brick-soft) 6px);
+  border: 1px solid var(--brick-border);
+}
 
 /* =========================================================================
    6. RANKED LIST BOARD (TRAIL-SIGNAGE LEDGER)
@@ -747,7 +751,7 @@ input[type="range"] {
 
 .grid-cols {
   display: grid;
-  grid-template-columns: 64px minmax(220px, 1.5fr) 105px 190px 215px 32px;
+  grid-template-columns: 64px minmax(210px, 1.45fr) 102px 212px 212px 32px;
   align-items: center;
   column-gap: 12px;
 }
@@ -916,6 +920,10 @@ input[type="range"] {
   height: 100%;
   background: repeating-linear-gradient(-45deg, var(--stripe-a), var(--stripe-a) 3px, var(--stripe-b) 3px, var(--stripe-b) 6px);
 }
+.bar-close {
+  height: 100%;
+  background: repeating-linear-gradient(-45deg, var(--brick), var(--brick) 3px, var(--brick-soft) 3px, var(--brick-soft) 6px);
+}
 .terrain-sub {
   font-size: 0.7rem;
   color: var(--text-secondary);
@@ -923,6 +931,10 @@ input[type="range"] {
 }
 .est-plus {
   color: var(--accent);
+  font-weight: 700;
+}
+.est-minus {
+  color: var(--brick);
   font-weight: 700;
 }
 
@@ -1092,6 +1104,64 @@ input[type="range"] {
 .resort-item.expanded .drawer,
 .drawer.force-open {
   display: block;
+}
+
+.drawer-day-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.drawer-day-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.drawer-day-tab {
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+.drawer-day-tab:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+.drawer-day-tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.drawer-sync-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.drawer-sync-btn {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.drawer-sync-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .stale-alert {
