@@ -391,8 +391,27 @@
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZoneName: 'short'
     });
+  }
+
+  function fmtRelativeAge(iso) {
+    if (!iso) return '';
+    const ms = Date.parse(iso);
+    if (isNaN(ms)) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 60) return 'just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return diffMin + 'm ago';
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 6) {
+      const remMin = diffMin % 60;
+      return remMin > 0 ? diffHr + 'h ' + remMin + 'm ago' : diffHr + 'h ago';
+    }
+    if (diffHr < 48) return diffHr + 'h ago';
+    const diffDays = Math.floor(diffHr / 24);
+    return diffDays + 'd ago';
   }
 
   function calcWetBulbF(tempF, rh) {
@@ -789,6 +808,7 @@
     const txt = document.getElementById('status-text');
     const icon = document.getElementById('refresh-icon');
     const pill = document.getElementById('status-pill');
+    const footerRefresh = document.getElementById('footer-refresh');
     if (!dot || !txt || !icon || !pill) return;
 
     if (loading) {
@@ -803,21 +823,41 @@
       dot.className = 'dot dot-amber';
       txt.textContent = 'Data error';
       pill.title = state.loadError;
+      if (footerRefresh) footerRefresh.textContent = 'Last data refresh: unavailable';
       return;
     }
 
+    const genShort = fmtTimestampShort(DATA_META.generatedAt);
+    const genAge = fmtRelativeAge(DATA_META.generatedAt);
+    const genWithAge = genAge ? genShort + ' (' + genAge + ')' : genShort;
+
     if (DATA_META.weatherSource === 'live_client') {
       dot.className = 'dot dot-emerald';
-      txt.textContent = 'Live · ' + (DATA_META.weatherRefreshedAt || 'now');
-      pill.title = 'Live Open-Meteo summit forecast refreshed in browser at ' + DATA_META.weatherRefreshedAt;
+      txt.textContent = 'Weather live · ' + (DATA_META.weatherRefreshedAt || 'now') + ' · Data ' + genShort;
+      pill.title =
+        'Live Open-Meteo summit forecast refreshed in browser at ' +
+        (DATA_META.weatherRefreshedAt || 'now') +
+        '. Trail & lift snapshot last refreshed ' +
+        genWithAge +
+        '.';
+      if (footerRefresh) {
+        footerRefresh.textContent =
+          'Last data refresh: ' + genWithAge + ' · Weather refreshed in browser at ' + (DATA_META.weatherRefreshedAt || 'now');
+      }
     } else if (getEffectiveSeasonMode() === 'off') {
       dot.className = 'dot dot-amber';
-      txt.textContent = 'Archive · ' + fmtTimestampShort(DATA_META.generatedAt);
-      pill.title = 'Conditions snapshot is over 48 hours old (Archive Mode)';
+      txt.textContent = 'Archive · ' + genWithAge;
+      pill.title = 'Conditions snapshot is over 48 hours old (Archive Mode). Last data refresh: ' + genWithAge;
+      if (footerRefresh) {
+        footerRefresh.textContent = 'Last data refresh: ' + genWithAge + ' (Archive Mode)';
+      }
     } else {
       dot.className = 'dot dot-emerald';
-      txt.textContent = 'Updated ' + fmtTimestampShort(DATA_META.generatedAt);
-      pill.title = 'Loaded from ./data/conditions.json generated at ' + DATA_META.generatedAt;
+      txt.textContent = 'Refreshed ' + genWithAge;
+      pill.title = 'Last data refresh from ./data/conditions.json: ' + genWithAge;
+      if (footerRefresh) {
+        footerRefresh.textContent = 'Last data refresh: ' + genWithAge;
+      }
     }
   }
 
@@ -919,7 +959,11 @@
         DAYS = buildDayObjects(RESORTS[0].days.map((d) => d.date));
       }
       DATA_META.weatherSource = 'live_client';
-      DATA_META.weatherRefreshedAt = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      DATA_META.weatherRefreshedAt = new Date().toLocaleTimeString([], {
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short'
+      });
       updateWeatherPill(false);
       render();
       showToast('Live Open-Meteo summit forecast updated.');
@@ -1259,6 +1303,9 @@
     const sourceLabel = resort.terrainSource === 'vail'
       ? 'Vail live'
       : (resort.terrainSource === 'onthesnow' ? 'OnTheSnow live' : 'Cached / unavailable');
+    const sourceMeta = resort.terrainUpdatedAt
+      ? sourceLabel + ' · ' + fmtTimestampShort(resort.terrainUpdatedAt)
+      : sourceLabel;
 
     return (
       '<div class="drawer' + (forceOpen ? ' force-open' : '') + '">' +
@@ -1267,7 +1314,7 @@
           : '') +
         '<div class="drawer-grid">' +
           '<div class="brief-card">' +
-            '<div class="brief-head"><span>Morning briefing · ' + escapeHtml(DAYS[ev.dayIdx].full) + '</span><span>' + escapeHtml(sourceLabel) + '</span></div>' +
+            '<div class="brief-head"><span>Morning briefing · ' + escapeHtml(DAYS[ev.dayIdx].full) + '</span><span class="tabular">' + escapeHtml(sourceMeta) + '</span></div>' +
             '<div class="stat-row tabular">' +
               '<div class="stat-box"><span class="stat-k">Summit (' + resort.summitElevM + ' m)</span><span class="stat-v">' + sumHi + '° / ' + sumLo + '°F</span></div>' +
               '<div class="stat-box"><span class="stat-k">Base area</span><span class="stat-v">' + baseHi + '° / ' + baseLo + '°F</span></div>' +
@@ -1817,4 +1864,7 @@
   bindEvents();
   renderControls();
   loadConditionsJson();
+  setInterval(() => {
+    if (DATA_META.generatedAt) updateWeatherPill(false);
+  }, 60000);
 })();

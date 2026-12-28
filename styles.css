@@ -1318,6 +1318,16 @@ input[type="range"] {
   justify-content: space-between;
   gap: 10px;
 }
+.footer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.footer-refresh {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
 .season-bar {
   display: flex;
   flex-wrap: wrap;
