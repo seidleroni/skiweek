@@ -70,20 +70,20 @@
     {
       id: 'closer',
       label: 'Closer',
-      desc: 'Drive 50% · Terrain 20% · Snow 15% · Wind 15%',
-      weights: { terrain: 0.20, snow: 0.15, wind: 0.15, drive: 0.50 }
+      desc: 'Drive 42% · Terrain 30% · Snow 14% · Wind 14%',
+      weights: { terrain: 0.30, snow: 0.14, wind: 0.14, drive: 0.42 }
     },
     {
       id: 'balanced',
       label: 'Balanced',
-      desc: 'Terrain 30% · Snow 28% · Wind 20% · Drive 22%',
-      weights: { terrain: 0.30, snow: 0.28, wind: 0.20, drive: 0.22 }
+      desc: 'Terrain 36% · Snow 26% · Wind 18% · Drive 20%',
+      weights: { terrain: 0.36, snow: 0.26, wind: 0.18, drive: 0.20 }
     },
     {
       id: 'chase',
       label: 'Chase Snow',
-      desc: 'Snow 48% · Terrain 22% · Wind 18% · Drive 12%',
-      weights: { terrain: 0.22, snow: 0.48, wind: 0.18, drive: 0.12 }
+      desc: 'Snow 44% · Terrain 28% · Wind 16% · Drive 12%',
+      weights: { terrain: 0.28, snow: 0.44, wind: 0.16, drive: 0.12 }
     }
   ];
 
@@ -951,10 +951,12 @@
       };
     }
 
-    // 1. Terrain (0-100)
-    const countPts = Math.min(1, proj.projectedTrails / 62) * 52;
-    const pctPts = resort.totalTrails > 0 ? (proj.projectedTrails / resort.totalTrails) * 23 : 0;
-    const vertPts = Math.min(1, resort.vert / 2360) * 25;
+    // 1. Terrain (0-100): open trail count is primary; vertical drop credit scales with open terrain
+    const openCount = proj.projectedTrails;
+    const countPts = Math.min(1, Math.pow(openCount / 65, 0.78)) * 68;
+    const pctPts = resort.totalTrails > 0 ? (openCount / resort.totalTrails) * 16 : 0;
+    const vertFactor = Math.min(1, openCount / 15);
+    const vertPts = Math.min(1, resort.vert / 2360) * 16 * vertFactor;
     const terrainScore = Math.round(Math.min(100, countPts + pctPts + vertPts));
 
     // 2. Snow & Surface (0-100)
@@ -985,9 +987,13 @@
 
     const mode = PRIORITY_MODES.find((m) => m.id === state.priority) || PRIORITY_MODES[1];
     const w = mode.weights;
-    const score = Math.round(
-      Math.max(10, Math.min(99, terrainScore * w.terrain + snowScore * w.snow + windScore * w.wind + driveScore * w.drive))
-    );
+    const rawScore = terrainScore * w.terrain + snowScore * w.snow + windScore * w.wind + driveScore * w.drive;
+    // Multiplicative viability gate below 15 open trails so a barely-open hill (e.g. 2 trails)
+    // cannot outrank genuinely open mountains on drive time and calm wind alone.
+    const terrainViability = openCount >= 15
+      ? 1.0
+      : (0.38 + 0.62 * Math.pow(openCount / 15, 0.72));
+    const score = Math.round(Math.max(10, Math.min(99, rawScore * terrainViability)));
 
     const badges = [];
     if (isStale) badges.push({ cls: 'b-stale', text: 'STALE' });
@@ -1001,6 +1007,7 @@
       snow: d.snow, rain: d.rain, sumHi: d.sumHi, sumLo: d.sumLo,
       baseHi: d.baseHi, baseLo: d.baseLo, gusts: d.gusts, smHrs: d.smHrs,
       score,
+      terrainViability,
       sub: { terrain: terrainScore, snow: snowScore, wind: windScore, drive: driveScore },
       badges: badges.slice(0, 4),
       isStale, staleReason
@@ -1484,6 +1491,9 @@
                 '<div class="sbar-row"><span>Wind (' + Math.round(w.wind * 100) + '%)</span><div class="sbar-track"><div class="sbar-fill" style="width:' + sub.wind + '%"></div></div><span>' + sub.wind + '</span></div>' +
                 '<div class="sbar-row"><span>Drive (' + Math.round(w.drive * 100) + '%)</span><div class="sbar-track"><div class="sbar-fill" style="width:' + sub.drive + '%"></div></div><span>' + sub.drive + '</span></div>' +
               '</div>' +
+              (!proj.isClosed && !proj.isPreSeason && typeof ev.terrainViability === 'number' && ev.terrainViability < 0.995
+                ? '<p class="tabular" style="margin:2px 0 0; font-size:0.71rem; color:var(--text-muted);">Limited terrain adjustment: ×' + ev.terrainViability.toFixed(2) + ' (' + proj.projectedTrails + ' open trail' + (proj.projectedTrails === 1 ? '' : 's') + '; full credit at 15+)</p>'
+                : '') +
             '</div>' +
 
             '<div class="brief-card" style="flex:1;">' +

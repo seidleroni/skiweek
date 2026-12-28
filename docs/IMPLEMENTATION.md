@@ -105,18 +105,18 @@ Day 0 always shows exact `LIVE` counts. For Days 1–6, `computeHeuristicProject
 
 ### 4.4 Scoring Model
 Each open resort-day receives four sub-scores (0–100):
-- **Terrain:** Weighted blend of projected open trail count (up to 62 trails), percent open, and vertical drop (up to 2,360 ft).
+- **Terrain:** Open-trail-first blend of projected open trail count (up to 68 pts via `min(1, (open/65)^0.78) * 68`), percent open (up to 16 pts), and vertical drop scaled by open ratio (`min(1, open/15)`, up to 16 pts) so barely-open hills do not receive static vertical credit.
 - **Snow & Surface:** Base 54 + snowfall bonus + prior-day snow bonus + cold/calm surface bonus, minus penalties for `Rain/Mix` (-18) and `Refreeze` (-10).
 - **Wind Comfort:** Step function from 96 (< 25 mph gusts) down to 18 (≥ 50 mph gusts).
 - **Drive Efficiency:** `clamp(12, 100, 128 - driveMin * 0.42)`.
 
-The three priority presets combine these sub-scores:
+The three priority presets combine these sub-scores, then apply a multiplicative **low-terrain viability factor** (`0.38 + 0.62 * (open/15)^0.72` when fewer than 15 trails are open, `1.0` at 15+ trails) so a very close mountain with only 2–5 trails open cannot outrank genuinely open mountains on drive time and calm wind alone:
 
 | Preset | Terrain | Snow | Wind | Drive |
 |---|---:|---:|---:|---:|
-| **Closer** | 20% | 15% | 15% | 50% |
-| **Balanced** | 30% | 28% | 20% | 22% |
-| **Chase Snow** | 22% | 48% | 18% | 12% |
+| **Closer** | 30% | 14% | 14% | 42% |
+| **Balanced** | 36% | 26% | 18% | 20% |
+| **Chase Snow** | 28% | 44% | 16% | 12% |
 
 When all resorts report `0` open trails (November Pre-Season Watch), ranking switches automatically to 7-day cumulative snowmaking hours (75%) + 7-day snowfall (25%).
 
