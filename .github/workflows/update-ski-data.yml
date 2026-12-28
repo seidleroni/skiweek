@@ -100,6 +100,36 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: master
+          fetch-depth: 0
+
+      - name: Compute version with nbgv
+        id: nbgv
+        uses: dotnet/nbgv@v0.5.2
+        with:
+          setCommonVars: true
+
+      - name: Stamp nbgv version into static site artifact
+        env:
+          NBGV_SEMVER2: ${{ steps.nbgv.outputs.SemVer2 }}
+          NBGV_COMMIT: ${{ steps.nbgv.outputs.GitCommitIdShort }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          ver = os.environ["NBGV_SEMVER2"]
+          commit = os.environ["NBGV_COMMIT"]
+          p = Path("index.html")
+          html = p.read_text(encoding="utf-8")
+          stamped = html.replace(
+              '<span id="app-version"></span>',
+              f'<span id="app-version" title="Commit {commit}"> · v{ver}</span>',
+              1,
+          )
+          assert stamped != html, "Failed to stamp app-version into index.html"
+          p.write_text(stamped, encoding="utf-8")
+          print(f"Stamped Ski Week v{ver} ({commit})")
+          PY
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

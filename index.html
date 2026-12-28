@@ -1,45 +1,39 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ski Week — Epic Northeast 7-Day Ski Planner</title>
   <meta name="description" content="Zero-server 7-day Epic Northeast ski planner combining live trail/lift counts, summit-downscaled forecasts, wet-bulb snowmaking hours, and drive times across VT, NH, NY, and PA." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%230b111b'/%3E%3Crect x='3' y='15' width='2' height='6' rx='1' fill='%2338BDF8' opacity='.5'/%3E%3Crect x='7' y='11' width='2' height='10' rx='1' fill='%2322D3EE'/%3E%3Crect x='11' y='13' width='2' height='8' rx='1' fill='%2338BDF8' opacity='.75'/%3E%3Crect x='15' y='8' width='2' height='13' rx='1' fill='%2322D3EE'/%3E%3Crect x='19' y='13' width='2' height='8' rx='1' fill='%2338BDF8' opacity='.6'/%3E%3Cpath d='M2 15L8 8L13 11L18 6L22 10' stroke='%23F8FAFC' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='4' fill='%231a4d7c'/%3E%3Cpath d='M3 18L9.5 7.5L13.5 13L17 8.5L21 18H3Z' fill='%23f6f5f1'/%3E%3Cpath d='M9.5 7.5L11.2 10.2L9.5 11.2L7.8 10.2L9.5 7.5Z' fill='%231a4d7c' opacity='.25'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <!-- =========================================================================
-       STICKY HEADER
+       HEADER BAR
        ========================================================================= -->
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-            <rect x="2" y="16" width="2" height="6" rx="1" fill="#38BDF8" opacity="0.45"/>
-            <rect x="5" y="13" width="2" height="9" rx="1" fill="#38BDF8" opacity="0.65"/>
-            <rect x="8" y="9" width="2" height="13" rx="1" fill="#22D3EE" opacity="0.9"/>
-            <rect x="11" y="12" width="2" height="10" rx="1" fill="#38BDF8" opacity="0.7"/>
-            <rect x="14" y="7" width="2" height="15" rx="1" fill="#22D3EE"/>
-            <rect x="17" y="11" width="2" height="11" rx="1" fill="#38BDF8" opacity="0.75"/>
-            <rect x="20" y="15" width="2" height="7" rx="1" fill="#38BDF8" opacity="0.5"/>
-            <path d="M2 15L9 7L14 11L19 5L22 10" stroke="#F8FAFC" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M2.5 18.5L9.5 6.5L14 13.5L17.5 8.5L21.5 18.5H2.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M7.2 10.5L9.5 12L11.4 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
         <div>
           <h1 class="brand-title">Ski Week</h1>
-          <p class="brand-sub">Epic Northeast · 7-Day Ski Planner</p>
+          <p class="brand-sub">Epic Northeast · 7-day conditions &amp; drive planner</p>
         </div>
       </div>
 
       <div class="header-right">
-        <!-- Live Weather Status Pill -->
-        <div id="status-pill" class="pill" title="Loading conditions.json">
-          <span id="status-dot" class="dot dot-cyan"></span>
+        <!-- Data freshness + refresh -->
+        <div id="status-pill" class="meta-chip" title="Loading conditions.json">
+          <span id="status-dot" class="dot dot-loading"></span>
           <span id="status-text">Loading…</span>
-          <button id="refresh-btn" type="button" class="mini-action" title="Fetch fresh live summit forecasts from Open-Meteo">
-            <svg id="refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <button id="refresh-btn" type="button" class="text-action" title="Pull latest summit forecast from Open-Meteo">
+            <svg id="refresh-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"></polyline>
               <polyline points="1 20 1 14 7 14"></polyline>
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
@@ -48,17 +42,17 @@
           </button>
         </div>
 
-        <!-- Clean Location Control (Current Location Button + Minimal Edit Popover) -->
+        <!-- Clean Location Control (Origin Button + Browser GPS Crosshair) -->
         <div class="origin-group">
-          <button id="origin-trigger" type="button" class="pill pill-btn origin-main-btn" aria-expanded="false" aria-haspopup="dialog" title="Change starting location">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <button id="origin-trigger" type="button" class="meta-chip meta-btn origin-main-btn" aria-expanded="false" aria-haspopup="dialog" title="Change starting location">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
               <circle cx="12" cy="10" r="3"></circle>
             </svg>
             <span id="origin-label-pill">Newton Centre, MA</span>
           </button>
           <button id="geo-btn" type="button" class="icon-btn geo-icon-btn" aria-label="Use my current location" title="Use my current location">
-            <svg id="geo-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg id="geo-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4"></circle>
               <line x1="12" y1="2" x2="12" y2="6"></line>
               <line x1="12" y1="18" x2="12" y2="22"></line>
@@ -69,8 +63,8 @@
         </div>
 
         <!-- Theme Toggle -->
-        <button id="theme-btn" type="button" class="icon-btn" aria-label="Toggle Light/Dark Theme" title="Toggle Light/Dark Theme">
-          <svg id="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <button id="theme-btn" type="button" class="icon-btn" aria-label="Switch color theme" title="Switch light / dark theme">
+          <svg id="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
             <circle cx="12" cy="12" r="5"></circle>
             <line x1="12" y1="1" x2="12" y2="3"></line>
             <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -81,7 +75,7 @@
             <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
           </svg>
-          <svg id="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+          <svg id="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
@@ -89,11 +83,11 @@
     </div>
   </header>
 
-  <!-- Viewport-clamped Location Popover (fixed position, always stays inside viewport) -->
+  <!-- Viewport-clamped Location Popover -->
   <div id="origin-popover" class="popover" role="dialog" aria-label="Set Starting Location">
-    <p class="pop-title">Starting Location</p>
+    <p class="pop-title">Starting location</p>
     <button id="pop-geo-btn" type="button" class="geo-action-btn">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="4"></circle>
         <line x1="12" y1="2" x2="12" y2="6"></line>
         <line x1="12" y1="18" x2="12" y2="22"></line>
@@ -114,68 +108,59 @@
     <div id="season-banner" class="season-banner" role="status"></div>
 
     <!-- =======================================================================
-         PROMINENT 7-DAY WEEK SELECTOR (TOP OF PAGE)
+         TOP PLANNER BAND: MAX DRIVE WINDOW + 7-DAY TIMETABLE
          ======================================================================= -->
-    <section class="week-ribbon" aria-label="7-Day Forecast Selector">
+    <section class="week-ribbon" aria-label="Drive limit and 7-day forecast selector">
       <div class="week-ribbon-head">
-        <span class="week-ribbon-title">Pick Your Ski Day</span>
-        <span id="week-ribbon-range" class="week-ribbon-sub tabular">7-Day Outlook · ← / → keys</span>
-      </div>
-      <nav id="day-strip" class="day-strip" aria-label="7-Day Forecast Selector"></nav>
-    </section>
-
-    <!-- =======================================================================
-         BEST BET HERO STRIP
-         ======================================================================= -->
-    <section id="hero-strip" class="hero-grid" aria-label="Best Bet Summary"></section>
-
-    <!-- =======================================================================
-         COMPACT FILTER & VIEW BAR
-         ======================================================================= -->
-    <section class="controls-panel" aria-label="Planner Controls">
-      <div class="controls-row">
-        <!-- 3-Option Ranking Priority -->
-        <div>
-          <div class="ctrl-label"><span>Ranking Priority</span></div>
-          <div id="priority-seg" class="segmented" role="group" aria-label="Ranking Priority"></div>
-          <p id="priority-desc" class="mode-desc"></p>
+        <div class="week-ribbon-meta">
+          <h2 class="week-ribbon-title">Next 7 days</h2>
+          <span id="week-ribbon-range" class="week-ribbon-sub tabular">Loading outlook…</span>
         </div>
 
-        <!-- Max Drive Time Slider -->
-        <div>
-          <div class="ctrl-label">
-            <span>Max Drive Time</span>
-            <span id="drive-readout" class="tabular" style="color:var(--accent); font-size:0.78rem;">2h 30m</span>
+        <div class="top-drive-control">
+          <div class="top-drive-top">
+            <label for="drive-slider" class="top-drive-label">Max drive</label>
+            <span id="drive-readout" class="top-drive-val tabular">2h 30m</span>
           </div>
           <input id="drive-slider" type="range" min="1.5" max="6" step="0.25" value="2.5" aria-label="Max Drive Time in Hours" />
           <div class="slider-ticks tabular">
             <span>1.5h</span><span>3h</span><span>4.5h</span><span>6h</span>
           </div>
         </div>
+      </div>
 
-        <!-- View Switcher + Pass Shading -->
-        <div class="view-toggles">
-          <div>
-            <div class="ctrl-label"><span>View Mode</span></div>
-            <div id="view-seg" class="segmented two" role="group" aria-label="View Mode"></div>
-          </div>
-          <div>
-            <div class="ctrl-label"><span>Pass Shading</span></div>
-            <div id="pass-seg" class="segmented two" role="group" aria-label="Pass Shading"></div>
-          </div>
-        </div>
+      <nav id="day-strip" class="day-strip" aria-label="7-Day Forecast Selector"></nav>
+    </section>
+
+    <!-- =======================================================================
+         BEST PICKS (SCOPED TO MAX DRIVE WINDOW ABOVE)
+         ======================================================================= -->
+    <section id="hero-strip" class="hero-grid" aria-label="Best Bet Summary"></section>
+
+    <!-- =======================================================================
+         INLINE TOOLBAR: PRIORITY + VIEW SWITCH
+         ======================================================================= -->
+    <section class="toolbar" aria-label="Ranking and view options">
+      <div class="toolbar-group">
+        <span class="toolbar-label">Sort by</span>
+        <div id="priority-seg" class="segmented" role="group" aria-label="Ranking Priority"></div>
+        <span id="priority-desc" class="mode-desc"></span>
+      </div>
+      <div class="toolbar-group toolbar-right">
+        <span class="toolbar-label">View</span>
+        <div id="view-seg" class="segmented two" role="group" aria-label="View Mode"></div>
       </div>
     </section>
 
     <!-- Inline Legend for Days 1-6 -->
     <div id="inline-legend" class="inline-legend">
-      <span class="legend-item"><span class="sw sw-live"></span> Solid = Live Baseline</span>
-      <span class="legend-item"><span class="sw sw-est"></span> Striped = Heuristic Expansion (<code>EST</code>)</span>
-      <span style="color:var(--text-muted);">Based on cumulative natural snow + wet-bulb snowmaking hours (&lt; 27.5°F)</span>
+      <span class="legend-item"><span class="sw sw-live"></span> Solid = live open trails</span>
+      <span class="legend-item"><span class="sw sw-est"></span> Striped = projected expansion (<code>EST</code>)</span>
+      <span class="legend-note">Estimated from incoming snow + wet-bulb snowmaking hours (&lt; 27.5°F)</span>
     </div>
 
     <!-- =======================================================================
-         MAIN CONTENT HOST (RANKED LIST OR 7-DAY MATRIX)
+         MAIN BOARD (RANKED LIST OR 7-DAY MATRIX)
          ======================================================================= -->
     <main id="main-host">
       <div class="board"><div class="empty-state">Loading live Epic Northeast ski conditions…</div></div>
@@ -184,8 +169,8 @@
     <!-- Collapsible Outside Drive Limit (Ranked List Mode) -->
     <section id="outside-section" class="outside-wrap" style="display:none;">
       <button id="outside-btn" type="button" class="outside-btn" aria-expanded="false">
-        <span id="outside-label">Outside Drive Limit</span>
-        <svg id="outside-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="transition:transform 0.18s;">
+        <span id="outside-label">Outside drive limit</span>
+        <svg id="outside-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transition:transform 0.16s;">
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
@@ -193,20 +178,20 @@
     </section>
 
     <!-- =======================================================================
-         FOOTER & SEASON STATE PREVIEW SWITCHER
+         FOOTER
          ======================================================================= -->
     <footer class="footer">
       <div class="footer-top">
         <div>
           Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>
           (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>)
-          · Auto-updates 4× daily · Nov 1 – Apr 30 · ET
+          · Auto-updates 4× daily · Nov 1 – Apr 30 · ET<span id="app-version"></span>
         </div>
-        <button id="reset-prefs-btn" type="button" class="season-btn">Reset Preferences</button>
+        <button id="reset-prefs-btn" type="button" class="season-btn">Reset preferences</button>
       </div>
       <div class="season-bar">
-        <span style="font-weight:700; color:var(--text-secondary); margin-right:4px;">State Preview:</span>
-        <div id="season-buttons" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+        <span class="season-bar-lbl">Preview state:</span>
+        <div id="season-buttons" class="season-btn-group"></div>
       </div>
     </footer>
   </div>

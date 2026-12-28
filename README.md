@@ -6,7 +6,7 @@ Nothing to install and no account to make — it's a static web page that refres
 
 **[Open Ski Week](https://seidleroni.github.io/skiweek/)**
 
-![Ski Week ranked list view in dark mode with prominent 7-day selector at the top, Best Bet cards, and heuristic terrain expansion bars](docs/screenshots/ranked-list-dark.png)
+![Ski Week ranked list view with the 7-day strip and Max drive slider at the top, Best picks, and heuristic terrain expansion bars](docs/screenshots/ranked-list.png)
 
 ## Why I built this
 
@@ -16,28 +16,27 @@ I wanted one fast page I could open over coffee (or on my phone — *Share → A
 
 ## What it does
 
-- **7-day date strip right at the top:** Pick any day of the coming week immediately below the header. Each day shows snowfall or rain/mix at a glance and tags the highest-scoring day of the week (`BEST`).
-- **Best Bet cards:** See the top pick for the day you selected alongside the best overall mountain-and-day window anywhere in the next 7 days (with a one-click jump to the best unrestricted midweek option if the top window lands on a weekend or peak holiday).
-- **Automatic browser location + drive cap:** Uses your browser's location automatically if allowed, or click the crosshair button anytime (or click the location pill to type any US city or ZIP code). Drag the **Max Drive Time** slider (1.5h – 6h) to focus on the mountains within your range and tuck farther resorts out of the way.
-- **Honest `LIVE` vs. `EST` terrain counts:** Today (Day 0) shows exact live reported trails and lifts. Future days (Days 1–6) keep today's live count as a solid blue bar and add a diagonal-striped estimate (`EST`) based on incoming snowfall, cold wet-bulb snowmaking hours (under 27.5°F), and weekend/holiday operations.
-- **Three ranking priorities:** Flip between **Closer** (quick half-day under 2 hours), **Balanced**, and **Chase Snow** (heavily favors fresh snow and relaxes the drive-time penalty).
-- **Morning Briefing drawer:** Click any resort row (or any cell in the matrix) for summit vs. base temperatures, a summit wind-gust meter with a 38 mph wind-hold risk marker, a 7-day snow / snowmaking / rain chart, key lifts, the exact score breakdown, and direct links to official mountain reports and live webcams.
+- **Drive window & 7-day strip right at the top:** Set your **Max drive** slider (1.5h – 6h) right at the top of the page alongside the 7-day selector. Each day shows incoming snow or rain at a glance and marks the best day of the week (`Best`) within your driving range.
+- **Best picks for your range:** Right underneath the dates, see the top pick for the day you selected alongside the best overall mountain-and-day window anywhere in the next 7 days inside your drive limit.
+- **Automatic browser location:** Uses your browser's location automatically if allowed, or click the crosshair button anytime (or click the location chip to type any US city or ZIP code).
+- **Honest `LIVE` vs. `EST` terrain counts:** Today (Day 0) shows exact live reported trails and lifts. Future days (Days 1–6) keep today's live count as a solid bar and add a diagonal-striped estimate (`EST`) based on incoming snowfall, cold wet-bulb snowmaking hours (under 27.5°F), and weekend/holiday operations.
+- **Three sorting priorities:** Flip between **Closer** (quick half-day under 2 hours), **Balanced**, and **Chase Snow** (heavily favors fresh snow and relaxes the drive-time penalty).
+- **Morning briefing drawer:** Click any resort row (or any cell in the matrix) for summit vs. base temperatures, a summit wind-gust meter with a 38 mph wind-hold risk marker, a 7-day snow / snowmaking / rain chart, key lifts, the exact score breakdown, and direct links to official mountain reports and live webcams.
 - **7-Day Matrix view:** Switch from **Ranked List** to **7-Day Matrix** to scan all 16 mountains across all 7 days as a single color-coded grid, grouped by your drive limit.
-- **Pass restriction shading:** Subtle shading and `Wknd` / `Peak` tags for Epic Northeast Midweek restrictions (weekends across all resorts, plus 2026/27 holiday dates at Stowe, Okemo, Mount Snow, Mount Sunapee, and Hunter). Toggle it to **None** if you have an unrestricted pass.
 - **Condition badges:** Flags `Wind Risk` (gusts ≥ 38 mph), `Fresh Snow` (≥ 3 in.), `Rain/Mix` (≥ 0.15 in.), and `Refreeze` (checks the prior day too, so you know when yesterday's rain or warm afternoon froze solid overnight). If a resort's live feed ever fails to update, it is marked `STALE` rather than hiding the problem.
-- **Dark & light themes, zero tracking:** Preferences and cached drive times stay in your browser's local storage (`skiweek_prefs`). No cookies, no logins, no analytics.
+- **Light & dark themes, zero tracking:** Preferences and cached drive times stay in your browser's local storage (`skiweek_prefs`). No cookies, no logins, no analytics.
 
-### Morning Briefing drawer
+### Morning briefing drawer
 
-![Expanded Morning Briefing drawer for Okemo showing summit/base temps, wind hold meter, 7-day chart, score breakdown, and heuristic inputs](docs/screenshots/morning-briefing.png)
+![Expanded Morning briefing drawer for Okemo showing summit/base temps, wind hold meter, 7-day chart, score breakdown, and heuristic inputs](docs/screenshots/morning-briefing.png)
 
 ### 7-Day Matrix view
 
 ![7-Day Matrix heatmap view comparing Epic Northeast resorts across the next 7 days](docs/screenshots/seven-day-matrix.png)
 
-### Live Day 0 & Light theme
+### Live Day 0 & Dark theme
 
-![Light theme showing top 7-day strip, Day 0 live trail and lift counts, condition badges, and 7-day snow/rain sparklines](docs/screenshots/live-light-mode.png)
+![Warm charcoal dark mode showing Day 0 live trail and lift counts, condition badges, and 7-day snow/rain sparklines](docs/screenshots/dark-mode-live.png)
 
 ## Keyboard shortcuts
 
